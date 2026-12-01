@@ -139,15 +139,16 @@ export class AuthService {
         user: safeUser,
         status: 201
       }
-    } catch (err: any) {
-      if (err.message && err.message.includes('UNIQUE constraint failed')) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes('UNIQUE constraint failed')) {
         return {
           error: 'An account with this email address already exists. Please log in.',
           status: 409
         }
       }
       return {
-        error: 'Database registration failed: ' + err.message,
+        error: 'Database registration failed: ' + msg,
         status: 500
       }
     }

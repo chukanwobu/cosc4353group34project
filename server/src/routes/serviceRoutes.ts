@@ -8,6 +8,7 @@ import {
   updateService,
   deleteService
 } from '../db/serviceRepository'
+import { createNotification } from '../db/notificationRepository'
 import { CreateServiceDTO } from '../types/service'
 
 const router = Router()
@@ -127,6 +128,12 @@ router.patch('/:id/toggle', (req: Request, res: Response) => {
     toggleTransaction()
 
     const updatedService = getServiceById(serviceId)
+
+    createNotification({
+      serviceName: service.name,
+      message: `Service "${service.name}" queue is now ${newStatus ? 'OPEN' : 'CLOSED'}.`,
+      type: newStatus ? 'success' : 'warning'
+    })
 
     res.status(200).json({
       success: true,

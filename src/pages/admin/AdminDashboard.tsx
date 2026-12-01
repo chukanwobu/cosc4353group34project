@@ -8,6 +8,13 @@ export const AdminDashboard: React.FC = () => {
 
   const openServices = services.filter((s) => s.isOpen).length
   const totalWaiting = tickets.filter((t) => t.status === 'waiting' || t.status === 'in_progress').length
+  const activeWaits = tickets
+    .filter((t) => t.status === 'waiting' || t.status === 'in_progress')
+    .map((t) => t.estimatedWait)
+  const avgWaitAcrossServices =
+    activeWaits.length > 0
+      ? Math.round(activeWaits.reduce((sum, w) => sum + w, 0) / activeWaits.length)
+      : 0
 
   return (
     <div className="admin-dashboard">
@@ -22,6 +29,9 @@ export const AdminDashboard: React.FC = () => {
           </Link>
           <Link to="/admin/queue">
             <button className="btn-primary">📋 Manage Live Queues</button>
+          </Link>
+          <Link to="/admin/reports">
+            <button className="btn-secondary">📊 Reports & Exports</button>
           </Link>
         </div>
       </div>
@@ -42,8 +52,8 @@ export const AdminDashboard: React.FC = () => {
           </div>
 
           <div className="stat-card">
-            <h3>Avg Wait Across Services</h3>
-            <p className="stat-num">~14 min</p>
+            <h3>Avg Wait Across Queues</h3>
+            <p className="stat-num">~{avgWaitAcrossServices} min</p>
           </div>
         </div>
       </div>

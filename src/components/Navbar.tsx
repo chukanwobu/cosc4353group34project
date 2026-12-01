@@ -80,6 +80,12 @@ export const Navbar: React.FC = () => {
               >
                 Queue Management
               </Link>
+              <Link
+                to="/admin/reports"
+                className={`navbar__link ${location.pathname === '/admin/reports' ? 'navbar__link--active' : ''}`}
+              >
+                Reports
+              </Link>
             </>
           )}
         </nav>

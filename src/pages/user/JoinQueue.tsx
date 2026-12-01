@@ -1,26 +1,79 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueue } from '../../context/QueueContext'
+import type { Priority } from '../../context/QueueContext'
 import './JoinQueue.css'
+
+interface SmartInsights {
+  serviceId: number
+  serviceName: string
+  isOpen: boolean
+  activeQueueLength: number
+  baselineEstimatedWait: number
+  smartEstimatedWait: number
+  historicalAvgWait: number | null
+  congestionLevel: 'low' | 'moderate' | 'high'
+  bestTimeWindow: string
+  notificationLeadMinutes: number
+  alternativeServices: Array<{
+    serviceId: number
+    serviceName: string
+    activeLength: number
+    estimatedWait: number
+    minutesSaved: number
+    priority: Priority
+  }>
+  recommendationText: string
+}
 
 export const JoinQueue: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { services, tickets, joinQueue } = useQueue()
+  const { services, tickets, currentUser, joinQueue } = useQueue()
 
   const preselectedServiceId = Number(searchParams.get('service')) || (services[0] ? services[0].id : 1)
 
   const [selectedServiceId, setSelectedServiceId] = useState<number>(preselectedServiceId)
-  const [userName, setUserName] = useState('Samuel Sabu')
-  const [studentId, setStudentId] = useState('1984203')
+  const [userName, setUserName] = useState(currentUser?.name || '')
+  const [studentId, setStudentId] = useState(currentUser?.studentId || '')
+  const [priorityOverride, setPriorityOverride] = useState<Priority | null>(null)
   const [notes, setNotes] = useState('')
   const [errors, setErrors] = useState<{ userName?: string; studentId?: string; notes?: string }>({})
+  const [smartInsights, setSmartInsights] = useState<SmartInsights | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const selectedService = services.find((s) => s.id === selectedServiceId) || services[0]
+  const activeServiceId = selectedService ? selectedService.id : selectedServiceId
+  const priority: Priority = priorityOverride ?? selectedService?.priority ?? 'medium'
 
-  // Calculate live queue stats for the selected service
+  const handleSelectService = (id: number) => {
+    setSelectedServiceId(id)
+    setPriorityOverride(null)
+  }
+
+  useEffect(() => {
+    let active = true
+    const loadInsights = async () => {
+      if (!activeServiceId || services.length === 0) return
+      try {
+        const res = await fetch(`/api/smart/insights?serviceId=${activeServiceId}&priority=${priority}`)
+        if (!res.ok) return
+        const json = await res.json()
+        if (active && json.success) {
+          setSmartInsights(json.data)
+        }
+      } catch {
+        // ignore network errors silently
+      }
+    }
+    loadInsights()
+    return () => {
+      active = false
+    }
+  }, [activeServiceId, priority, tickets.length, services])
+
   const serviceQueue = tickets.filter(
-    (t) => t.serviceId === selectedServiceId && (t.status === 'waiting' || t.status === 'in_progress')
+    (t) => t.serviceId === activeServiceId && (t.status === 'waiting' || t.status === 'in_progress')
   )
   const currentQueueLength = serviceQueue.length
   const estimatedWaitTime = currentQueueLength * (selectedService ? selectedService.duration : 15)
@@ -35,7 +88,7 @@ export const JoinQueue: React.FC = () => {
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
     const newErrors: typeof errors = {}
@@ -49,7 +102,9 @@ export const JoinQueue: React.FC = () => {
       return
     }
 
-    const createdTicket = joinQueue(selectedServiceId, userName, studentId, notes)
+    setIsSubmitting(true)
+    const createdTicket = await joinQueue(activeServiceId, userName, studentId, notes, priority)
+    setIsSubmitting(false)
     if (createdTicket) {
       navigate('/queue-status')
     }
@@ -59,7 +114,7 @@ export const JoinQueue: React.FC = () => {
     <div className="join-queue-container">
       <header className="join-queue-header">
         <h1>Join a Service Queue</h1>
-        <p>Select a department, review estimated wait times, and reserve your place in line.</p>
+        <p>Select a department, review Smart Wait Insights, and reserve your place in line.</p>
       </header>
 
       <div className="join-queue-layout">
@@ -72,8 +127,7 @@ export const JoinQueue: React.FC = () => {
                 (t) => t.serviceId === service.id && (t.status === 'waiting' || t.status === 'in_progress')
               ).length
               const wait = queueCount * service.duration
-
-              const isSelected = service.id === selectedServiceId
+              const isSelected = service.id === activeServiceId
 
               return (
                 <div
@@ -81,15 +135,14 @@ export const JoinQueue: React.FC = () => {
                   className={`service-option-card ${isSelected ? 'service-option-card--selected' : ''} ${
                     !service.isOpen ? 'service-option-card--disabled' : ''
                   }`}
-                  onClick={() => service.isOpen && setSelectedServiceId(service.id)}
+                  onClick={() => handleSelectService(service.id)}
                 >
                   <div className="option-radio">
                     <input
                       type="radio"
                       name="serviceSelect"
                       checked={isSelected}
-                      disabled={!service.isOpen}
-                      onChange={() => setSelectedServiceId(service.id)}
+                      onChange={() => handleSelectService(service.id)}
                     />
                   </div>
 
@@ -115,7 +168,7 @@ export const JoinQueue: React.FC = () => {
           </div>
         </section>
 
-        {/* Right Side: Form & Summary */}
+        {/* Right Side: Smart Advisor + Form */}
         <section className="queue-form-section">
           <div className="form-card">
             <h2>2. Queue Entry Details</h2>
@@ -131,10 +184,43 @@ export const JoinQueue: React.FC = () => {
                     <strong>{currentQueueLength} people</strong>
                   </div>
                   <div className="b-stat">
-                    <span>Est. Wait Time:</span>
-                    <strong>~{estimatedWaitTime} mins</strong>
+                    <span>Smart Est. Wait:</span>
+                    <strong>~{smartInsights ? smartInsights.smartEstimatedWait : estimatedWaitTime} mins</strong>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Smart Wait Predictor & Alternative Service Advisor */}
+            {smartInsights && (
+              <div className={`smart-advisor-card smart-advisor--${smartInsights.congestionLevel}`}>
+                <div className="smart-advisor-header">
+                  <span className="smart-advisor-title">✨ Smart Queue Advisor</span>
+                  <span className={`congestion-pill congestion--${smartInsights.congestionLevel}`}>
+                    {smartInsights.congestionLevel.toUpperCase()} CONGESTION
+                  </span>
+                </div>
+                <p className="smart-advisor-msg">{smartInsights.recommendationText}</p>
+                <div className="smart-advisor-meta">
+                  <span>🕒 Best Time to Join: <strong>{smartInsights.bestTimeWindow}</strong></span>
+                  <span>🔔 Alert Lead Time: <strong>~{smartInsights.notificationLeadMinutes} min prior</strong></span>
+                </div>
+
+                {smartInsights.alternativeServices.length > 0 && (
+                  <div className="smart-alt-actions">
+                    {smartInsights.alternativeServices.slice(0, 2).map((alt) => (
+                      <button
+                        key={alt.serviceId}
+                        type="button"
+                        className="btn-switch-alt"
+                        onClick={() => handleSelectService(alt.serviceId)}
+                      >
+                        ⚡ Switch to {alt.serviceName} (~{alt.estimatedWait}m wait
+                        {alt.minutesSaved > 0 ? `, saves ${alt.minutesSaved}m` : ''})
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -170,6 +256,19 @@ export const JoinQueue: React.FC = () => {
               </div>
 
               <div className="form-field">
+                <label htmlFor="ticketPriority">Request Urgency / Priority</label>
+                <select
+                  id="ticketPriority"
+                  value={priority}
+                  onChange={(e) => setPriorityOverride(e.target.value as Priority)}
+                >
+                  <option value="low">Low — General / Non-urgent Inquiry</option>
+                  <option value="medium">Medium — Standard Advising / Support</option>
+                  <option value="high">High — Urgent Deadline / Override</option>
+                </select>
+              </div>
+
+              <div className="form-field">
                 <div className="label-with-counter">
                   <label htmlFor="notes">Reason for Visit / Special Notes *</label>
                   <span className={`char-counter ${notes.length >= MAX_NOTES_LEN ? 'char-counter--limit' : ''}`}>
@@ -191,9 +290,9 @@ export const JoinQueue: React.FC = () => {
                 <button
                   type="submit"
                   className="btn-submit-queue"
-                  disabled={!selectedService || !selectedService.isOpen}
+                  disabled={!selectedService || !selectedService.isOpen || isSubmitting}
                 >
-                  🚀 Confirm & Join Queue
+                  {isSubmitting ? 'Joining Queue...' : '🚀 Confirm & Join Queue'}
                 </button>
                 <button
                   type="button"

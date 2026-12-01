@@ -58,12 +58,13 @@ export const QueueManagement: React.FC = () => {
 
   // The full service object for the selected tab (falls back to the first service)
   const selectedService = services.find((s) => s.id === selectedServiceId) || services[0]
+  const activeServiceId = selectedService ? selectedService.id : selectedServiceId
 
   // Active tickets (waiting or being served) for the selected service, in queue order
   const serviceTickets = tickets
     .filter(
       (t) =>
-        t.serviceId === selectedServiceId &&
+        t.serviceId === activeServiceId &&
         (t.status === 'waiting' || t.status === 'in_progress')
     )
     .sort((a, b) => a.position - b.position)
@@ -124,7 +125,7 @@ export const QueueManagement: React.FC = () => {
           return (
             <button
               key={service.id}
-              className={`tab-btn ${service.id === selectedServiceId ? 'tab-btn--active' : ''}`}
+              className={`tab-btn ${service.id === activeServiceId ? 'tab-btn--active' : ''}`}
               onClick={() => setSelectedServiceId(service.id)}
             >
               <span className="tab-name">{service.name}</span>
@@ -155,7 +156,7 @@ export const QueueManagement: React.FC = () => {
           <button
             className="btn-serve-next"
             disabled={serviceTickets.length === 0 || !selectedService?.isOpen}
-            onClick={() => serveNextUser(selectedServiceId)}
+            onClick={() => serveNextUser(activeServiceId)}
           >
             🔔 Serve Next Student
           </button>
@@ -181,7 +182,7 @@ export const QueueManagement: React.FC = () => {
             {/* Finishes the current student and calls the next one */}
             <button
               className="btn-complete-service"
-              onClick={() => serveNextUser(selectedServiceId)}
+              onClick={() => serveNextUser(activeServiceId)}
             >
               ✓ Complete & Next
             </button>
@@ -244,7 +245,7 @@ export const QueueManagement: React.FC = () => {
                       <button
                         className="btn-reorder"
                         disabled={idx === 0}
-                        onClick={() => reorderQueue(selectedServiceId, ticket.id, 'up')}
+                        onClick={() => reorderQueue(activeServiceId, ticket.id, 'up')}
                         title="Move Up in Queue"
                       >
                         ▲
@@ -252,7 +253,7 @@ export const QueueManagement: React.FC = () => {
                       <button
                         className="btn-reorder"
                         disabled={idx === waitingList.length - 1}
-                        onClick={() => reorderQueue(selectedServiceId, ticket.id, 'down')}
+                        onClick={() => reorderQueue(activeServiceId, ticket.id, 'down')}
                         title="Move Down in Queue"
                       >
                         ▼

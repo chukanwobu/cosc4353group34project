@@ -5,6 +5,8 @@ import serviceRoutes from './routes/serviceRoutes'
 import queueRoutes from './routes/queueRoutes'
 import historyRoutes from './routes/historyRoutes'
 import notifRoutes from './routes/notifRoutes'
+import reportRoutes from './routes/reportRoutes'
+import smartRoutes from './routes/smartRoutes'
 
 export const app = express()
 
@@ -23,5 +25,7 @@ app.use('/api/services', serviceRoutes)  // Chuka: Service Management CRUD
 app.use('/api/queue', queueRoutes)        // Jordan: Queue Management & Wait-Time Estimation
 app.use('/api/history', historyRoutes)    // Luis: History Tracking
 app.use('/api/notifications', notifRoutes)// Luis: Notification Trigger Module
+app.use('/api/reports', reportRoutes)     // Final Project: Admin Reporting Module (PDF/CSV)
+app.use('/api/smart', smartRoutes)        // Final Project: Smart Wait Predictor & Service Recommender
 
 export default app

@@ -5,14 +5,19 @@ import './QueueStatus.css'
 
 export const QueueStatus: React.FC = () => {
   const navigate = useNavigate()
-  const { tickets, leaveQueue, advanceQueueState } = useQueue()
+  const { tickets, currentUser, leaveQueue, advanceQueueState } = useQueue()
 
   const [showLeaveModal, setShowLeaveModal] = useState(false)
 
-  // Find user's current ticket
-  const userTicket = tickets.find(
-    (t) => t.userName === 'Samuel Sabu' || t.status === 'waiting' || t.status === 'in_progress'
-  )
+  // Find logged-in user's active ticket strictly (no cross-user fallback)
+  const userTicket = currentUser
+    ? tickets.find(
+        (t) =>
+          (t.userId && t.userId === currentUser.id) ||
+          (currentUser.studentId && t.studentId === currentUser.studentId) ||
+          t.userName === currentUser.name
+      )
+    : undefined
 
   if (!userTicket) {
     return (

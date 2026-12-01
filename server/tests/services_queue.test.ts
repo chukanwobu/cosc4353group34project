@@ -150,7 +150,7 @@ describe('Service & Queue Backend Modules', () => {
 
     const saved = getDb().prepare(
       'SELECT * FROM Service WHERE service_id = ?'
-    ).get(response.body.data.id) as any
+    ).get(response.body.data.id) as { name: string; duration: number }
 
     expect(saved.name).toBe('Career Counseling')
     expect(saved.duration).toBe(30)

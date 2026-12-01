@@ -1,6 +1,9 @@
 import Database from 'better-sqlite3'
 import bcrypt from 'bcryptjs'
 import path from 'path'
+
+export type Db = Database.Database
+
 export interface DatabaseContext {
   db: Database.Database
 }
@@ -16,6 +19,56 @@ const DB_PATH = isTestEnv
 const BCRYPT_ROUNDS = isTestEnv ? 4 : 10
 
 let dbInstance: Database.Database | null = null
+
+const QUEUE_ENTRY_DDL = `
+CREATE TABLE IF NOT EXISTS QueueEntry (
+  entry_id TEXT PRIMARY KEY,
+  queue_id TEXT NOT NULL,
+  service_id INTEGER NOT NULL,
+  user_id TEXT,
+  user_name TEXT NOT NULL,
+  student_id TEXT NOT NULL,
+  notes TEXT CHECK(length(notes) <= 200),
+  position INTEGER NOT NULL,
+  custom_order INTEGER,
+  join_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  priority TEXT NOT NULL CHECK(priority IN ('low', 'medium', 'high')),
+  status TEXT NOT NULL CHECK(status IN ('waiting', 'in_progress', 'served', 'canceled')),
+  estimated_wait INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY (queue_id) REFERENCES Queue(queue_id) ON DELETE CASCADE,
+  FOREIGN KEY (service_id) REFERENCES Service(service_id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES UserCredentials(user_id) ON DELETE SET NULL
+);
+`
+
+function migrateQueueEntryStatus(db: Database.Database): void {
+  const row = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'QueueEntry'`)
+    .get() as { sql: string } | undefined
+  if (!row) return
+
+  if (!row.sql.includes("'in_progress'")) {
+    db.pragma('foreign_keys = OFF')
+    try {
+      db.transaction(() => {
+        db.exec(`DROP INDEX IF EXISTS idx_queue_entry_status; DROP INDEX IF EXISTS idx_one_active_entry_per_user; ALTER TABLE QueueEntry RENAME TO QueueEntry_old;`)
+        db.exec(QUEUE_ENTRY_DDL)
+        db.exec(
+          `INSERT INTO QueueEntry (entry_id, queue_id, service_id, user_id, user_name, student_id, notes, position, join_time, priority, status, estimated_wait)
+           SELECT entry_id, queue_id, service_id, user_id, user_name, student_id, notes, position, join_time, priority, status, estimated_wait FROM QueueEntry_old ORDER BY rowid;
+           DROP TABLE QueueEntry_old;`
+        )
+      })()
+    } finally {
+      db.pragma('foreign_keys = ON')
+    }
+    return
+  }
+
+  if (!row.sql.includes('custom_order')) {
+    db.exec('ALTER TABLE QueueEntry ADD COLUMN custom_order INTEGER')
+  }
+}
 
 export function getDb(): Database.Database {
   if (dbInstance) return dbInstance
@@ -42,6 +95,9 @@ export function getDb(): Database.Database {
 
     if (isNewDatabase) {
       seedDatabase(db)
+      if (!isTestEnv) {
+        seedDemoAnalyticsHistory(db)
+      }
     }
   } catch (err) {
     db.close()
@@ -60,6 +116,7 @@ export function closeDb(): void {
 }
 
 export function initializeSchema(db: Database.Database): void {
+  migrateQueueEntryStatus(db)
   db.exec(`
     PRAGMA foreign_keys = ON;
 
@@ -118,23 +175,7 @@ export function initializeSchema(db: Database.Database): void {
     -- ============================================================================
     -- 5. QueueEntry Table (Waiting Students & Queue Order)
     -- ============================================================================
-    CREATE TABLE IF NOT EXISTS QueueEntry (
-      entry_id TEXT PRIMARY KEY,
-      queue_id TEXT NOT NULL,
-      service_id INTEGER NOT NULL,
-      user_id TEXT,
-      user_name TEXT NOT NULL,
-      student_id TEXT NOT NULL,
-      notes TEXT CHECK(length(notes) <= 200),
-      position INTEGER NOT NULL,
-      join_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      priority TEXT NOT NULL CHECK(priority IN ('low', 'medium', 'high')),
-      status TEXT NOT NULL CHECK(status IN ('waiting', 'served', 'canceled')),
-      estimated_wait INTEGER NOT NULL DEFAULT 0,
-      FOREIGN KEY (queue_id) REFERENCES Queue(queue_id) ON DELETE CASCADE,
-      FOREIGN KEY (service_id) REFERENCES Service(service_id) ON DELETE CASCADE,
-      FOREIGN KEY (user_id) REFERENCES UserCredentials(user_id) ON DELETE SET NULL
-    );
+    ${QUEUE_ENTRY_DDL}
 
     -- ============================================================================
     -- 6. NotificationHistory Table (Audit Logs & Notifications)
@@ -161,11 +202,6 @@ export function initializeSchema(db: Database.Database): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_entry_per_user
       ON QueueEntry(queue_id, user_id)
       WHERE status = 'waiting' AND user_id IS NOT NULL;
-
-    -- Optional: enforce unique positions among waiting entries. Enable only if
-    -- you reorder positions inside a transaction (shifting can briefly collide).
-    -- CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_waiting_position
-    --   ON QueueEntry(queue_id, position) WHERE status = 'waiting';
   `)
 }
 
@@ -175,8 +211,6 @@ export function seedDatabase(db: Database.Database): void {
   const studentPasswordHash = bcrypt.hashSync('password123', BCRYPT_ROUNDS)
   const adminPasswordHash = bcrypt.hashSync('admin1234', BCRYPT_ROUNDS)
 
-  // Upserts (not INSERT OR REPLACE): REPLACE deletes then re-inserts the row,
-  // which fires ON DELETE CASCADE / SET NULL on child tables.
   const upsertCred = db.prepare(`
     INSERT INTO UserCredentials (user_id, email, password_hash, role)
     VALUES (?, ?, ?, ?)
@@ -210,6 +244,34 @@ export function seedDatabase(db: Database.Database): void {
     VALUES (?, ?, ?)
     ON CONFLICT(queue_id) DO NOTHING
   `)
+
+  const insertEntry = db.prepare(`
+    INSERT INTO QueueEntry
+      (entry_id, queue_id, service_id, user_id, user_name, student_id, notes, position, join_time, priority, status, estimated_wait)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(entry_id) DO UPDATE SET
+      queue_id = excluded.queue_id,
+      service_id = excluded.service_id,
+      user_id = excluded.user_id,
+      user_name = excluded.user_name,
+      student_id = excluded.student_id,
+      notes = excluded.notes,
+      position = excluded.position,
+      join_time = excluded.join_time,
+      priority = excluded.priority,
+      status = excluded.status,
+      estimated_wait = excluded.estimated_wait
+  `)
+
+  const insertNotif = db.prepare(`
+    INSERT INTO NotificationHistory
+      (notification_id, user_id, ticket_id, service_name, message, type, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(notification_id) DO NOTHING
+  `)
+
+  const ago = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000).toISOString().slice(0, 19).replace('T', ' ')
 
   const seedTransaction = db.transaction(() => {
     // Seed Demo Student (Samuel Sabu)
@@ -248,9 +310,55 @@ export function seedDatabase(db: Database.Database): void {
 
     insertService.run(4, 'Campus IT Help Desk', 'Password resets, software licensing, campus Wi-Fi, and hardware support.', 12, 'low', 0)
     insertQueue.run('q-4', 4, 'closed')
+
+    // Demo tickets consistent with A3/A4 tests
+    insertEntry.run('TICK-098', 'q-3', 3, 'usr-1', 'Samuel Sabu', '1984203', 'Official transcript copy pickup.', 0, ago(24 * 60), 'medium', 'served', 0)
+    insertEntry.run('TICK-101', 'q-1', 1, 'usr-1', 'Samuel Sabu', '1984203', 'Need degree plan approval for COSC 4353.', 1, ago(25), 'high', 'in_progress', 0)
+    insertEntry.run('TICK-102', 'q-1', 1, null, 'Jordan Lee', '1849201', 'Questions about elective prerequisites.', 2, ago(10), 'high', 'waiting', 15)
+
+    // Initial NotificationHistory seed
+    insertNotif.run(
+      'notif-1',
+      'usr-1',
+      'TICK-101',
+      'Academic Advising',
+      'Welcome to QueueSmart! Ticket #TICK-101 is now being served.',
+      'info',
+      'sent'
+    )
   })
 
   seedTransaction()
+}
+
+/**
+ * Populates additional realistic historical entries for live demo / reporting / smart analytics
+ * when running outside of Vitest test suites.
+ */
+function seedDemoAnalyticsHistory(db: Database.Database): void {
+  const existing = db.prepare('SELECT COUNT(*) as c FROM QueueEntry').get() as { c: number }
+  if (existing.c > 3) return
+
+  const insertEntry = db.prepare(`
+    INSERT OR IGNORE INTO QueueEntry
+      (entry_id, queue_id, service_id, user_id, user_name, student_id, notes, position, join_time, priority, status, estimated_wait)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+
+  const atDayOffset = (daysAgo: number, hour: number) => {
+    const d = new Date(Date.now() - daysAgo * 86_400_000)
+    d.setHours(hour, 15, 0, 0)
+    return d.toISOString().slice(0, 19).replace('T', ' ')
+  }
+
+  db.transaction(() => {
+    insertEntry.run('TICK-094', 'q-1', 1, null, 'Chuka Nwobu', '1892341', 'Senior graduation audit check.', 0, atDayOffset(3, 10), 'high', 'served', 15)
+    insertEntry.run('TICK-095', 'q-2', 2, null, 'Luis Estrada', '1904412', 'Scholarship renewal verification.', 0, atDayOffset(2, 11), 'medium', 'served', 20)
+    insertEntry.run('TICK-096', 'q-2', 2, 'usr-1', 'Samuel Sabu', '1984203', 'Fall tuition installment question.', 0, atDayOffset(2, 14), 'medium', 'canceled', 40)
+    insertEntry.run('TICK-097', 'q-1', 1, null, 'Maya Patel', '2019384', 'Course prerequisite override form.', 0, atDayOffset(1, 13), 'high', 'served', 30)
+    insertEntry.run('TICK-099', 'q-3', 3, null, 'Alex Rivera', '2041122', 'Enrollment letter for internship.', 0, atDayOffset(1, 9), 'low', 'served', 10)
+    insertEntry.run('TICK-100', 'q-4', 4, null, 'Taylor Kim', '1993311', 'Campus VPN setup issue.', 0, atDayOffset(1, 15), 'low', 'served', 12)
+  })()
 }
 
 export function resetDatabase(): void {

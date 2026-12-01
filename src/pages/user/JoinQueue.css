@@ -266,3 +266,111 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Smart Queue Advisor Card */
+.smart-advisor-card {
+  border-radius: 10px;
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid #cbd5e1;
+  background-color: #f8fafc;
+}
+
+.smart-advisor--low {
+  border-color: #86efac;
+  background-color: #f0fdf4;
+}
+
+.smart-advisor--moderate {
+  border-color: #fde047;
+  background-color: #fefce8;
+}
+
+.smart-advisor--high {
+  border-color: #fca5a5;
+  background-color: #fef2f2;
+}
+
+.smart-advisor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.smart-advisor-title {
+  font-weight: 700;
+  font-size: 0.925rem;
+  color: #0f172a;
+}
+
+.congestion-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+}
+
+.congestion--low {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.congestion--moderate {
+  background-color: #fef08a;
+  color: #854d0e;
+}
+
+.congestion--high {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.smart-advisor-msg {
+  margin: 0 0 0.65rem 0;
+  font-size: 0.875rem;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.smart-advisor-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.smart-alt-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.btn-switch-alt {
+  background-color: #ffffff;
+  border: 1px solid #2563eb;
+  color: #1d4ed8;
+  border-radius: 7px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-switch-alt:hover {
+  background-color: #eff6ff;
+}
+
+.form-field select {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  background-color: #ffffff;
+}

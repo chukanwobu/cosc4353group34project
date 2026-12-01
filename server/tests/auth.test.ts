@@ -123,7 +123,7 @@ describe('Authentication & User Management Module (Samuel Sabu)', () => {
           email: 'badrole@example.com',
           password: 'Password123',
           name: 'Bad Role',
-          role: 'superuser' as any
+          role: 'superuser' as unknown as 'user'
         })
 
       expect(res.status).toBe(400)
@@ -249,7 +249,11 @@ describe('Authentication & User Management Module (Samuel Sabu)', () => {
 
       // Query UserCredentials table directly from SQLite
       const db = getDb()
-      const credRecord = db.prepare('SELECT * FROM UserCredentials WHERE user_id = ?').get(userId) as any
+      const credRecord = db.prepare('SELECT * FROM UserCredentials WHERE user_id = ?').get(userId) as {
+        email: string
+        role: string
+        password_hash: string
+      }
 
       expect(credRecord).toBeDefined()
       expect(credRecord.email).toBe(email)
@@ -283,7 +287,14 @@ describe('Authentication & User Management Module (Samuel Sabu)', () => {
 
       // Query UserProfile table directly from SQLite
       const db = getDb()
-      const profileRecord = db.prepare('SELECT * FROM UserProfile WHERE user_id = ?').get(userId) as any
+      const profileRecord = db.prepare('SELECT * FROM UserProfile WHERE user_id = ?').get(userId) as {
+        user_id: string
+        full_name: string
+        email: string
+        student_id: string
+        phone: string
+        preferences: string
+      }
 
       expect(profileRecord).toBeDefined()
       expect(profileRecord.user_id).toBe(userId)

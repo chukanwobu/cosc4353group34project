@@ -6,6 +6,7 @@ export interface Ticket {
   id: string
   serviceId: number
   serviceName: string
+  userId?: string
   userName: string
   studentId: string
   notes: string
@@ -23,6 +24,7 @@ export interface JoinQueueDTO {
   studentId: string
   notes: string
   priority?: PriorityLevel
+  userId?: string
 }
 
 export interface NotificationItem {
@@ -31,4 +33,7 @@ export interface NotificationItem {
   type: 'info' | 'success' | 'warning' | 'alert'
   timestamp: string
   userId?: string
+  ticketId?: string
+  serviceName?: string
+  status?: 'sent' | 'viewed'
 }

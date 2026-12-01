@@ -1,16 +1,54 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueue } from '../../context/QueueContext'
 import './UserDashboard.css'
 
+interface SmartOverview {
+  fastestService: {
+    serviceId: number
+    serviceName: string
+    activeLength: number
+    estimatedWait: number
+  } | null
+  busiestServiceName: string | null
+}
+
 export const UserDashboard: React.FC = () => {
   const navigate = useNavigate()
-  const { services, tickets, leaveQueue } = useQueue()
+  const { services, tickets, currentUser, leaveQueue } = useQueue()
+  const [smartOverview, setSmartOverview] = useState<SmartOverview | null>(null)
 
-  // Find user's active ticket (e.g. Samuel Sabu's ticket or the latest waiting ticket)
-  const activeTicket = tickets.find(
-    (t) => t.userName === 'Samuel Sabu' || t.status === 'waiting' || t.status === 'in_progress'
-  )
+  useEffect(() => {
+    let active = true
+    const loadSmart = async () => {
+      try {
+        const res = await fetch('/api/smart/overview')
+        if (!res.ok) return
+        const json = await res.json()
+        if (active && json.success) {
+          setSmartOverview(json.data)
+        }
+      } catch {
+        // ignore
+      }
+    }
+    loadSmart()
+    return () => {
+      active = false
+    }
+  }, [tickets.length, services])
+
+  const firstName = currentUser?.name?.split(' ')[0] || 'Student'
+
+  // Find logged-in user's active ticket strictly (no cross-user fallback)
+  const activeTicket = currentUser
+    ? tickets.find(
+        (t) =>
+          (t.userId && t.userId === currentUser.id) ||
+          (currentUser.studentId && t.studentId === currentUser.studentId) ||
+          t.userName === currentUser.name
+      )
+    : undefined
 
   const openServices = services.filter((s) => s.isOpen)
 
@@ -19,7 +57,7 @@ export const UserDashboard: React.FC = () => {
       {/* Header Banner */}
       <header className="user-dashboard-header">
         <div>
-          <h1 className="user-dashboard-title">Welcome back, Samuel!</h1>
+          <h1 className="user-dashboard-title">Welcome back, {firstName}!</h1>
           <p className="user-dashboard-subtitle">
             Manage your campus queue reservations, check live wait times, or join a service queue.
           </p>
@@ -196,16 +234,34 @@ export const UserDashboard: React.FC = () => {
             </ul>
           </div>
 
-          {/* System Notifications Box */}
+          {/* Smart Campus Queue Insights Box */}
           <div className="dashboard-card info-card">
-            <h3>📢 Campus Announcements</h3>
+            <h3>✨ Smart Queue Insights</h3>
             <div className="info-content">
-              <p>
-                <strong>Academic Advising Peak Hours:</strong> Advising wait times increase during mid-term registration. Please join early.
-              </p>
-              <p>
-                <strong>Virtual Check-in:</strong> You will receive real-time notifications on your screen as your turn approaches.
-              </p>
+              {smartOverview?.fastestService ? (
+                <p>
+                  <strong>Fastest Open Service:</strong>{' '}
+                  {smartOverview.fastestService.serviceName} (~
+                  {smartOverview.fastestService.estimatedWait} min wait,{' '}
+                  {smartOverview.fastestService.activeLength} in line).{' '}
+                  <button
+                    className="btn-secondary"
+                    style={{ marginTop: '0.5rem', padding: '0.35rem 0.75rem', fontSize: '0.82rem' }}
+                    onClick={() => navigate(`/join-queue?service=${smartOverview.fastestService!.serviceId}`)}
+                  >
+                    Join Fastest Queue →
+                  </button>
+                </p>
+              ) : (
+                <p>
+                  <strong>Live Recommendation:</strong> Select any open service to see smart wait predictions.
+                </p>
+              )}
+              {smartOverview?.busiestServiceName && (
+                <p>
+                  <strong>Peak Traffic Alert:</strong> {smartOverview.busiestServiceName} currently has the longest campus wait. Check off-peak windows before joining.
+                </p>
+              )}
             </div>
           </div>
         </aside>

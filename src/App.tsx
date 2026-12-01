@@ -14,6 +14,7 @@ import History from './pages/user/History'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import ServiceManagement from './pages/admin/ServiceManagement'
 import QueueManagement from './pages/admin/QueueManagement'
+import Reports from './pages/admin/Reports'
 
 function App() {
   return (
@@ -35,6 +36,7 @@ function App() {
             <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/admin/services" element={<ServiceManagement />} />
             <Route path="/admin/queue" element={<QueueManagement />} />
+            <Route path="/admin/reports" element={<Reports />} />
           </Routes>
         </main>
       </div>

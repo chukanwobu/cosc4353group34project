@@ -2,11 +2,16 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import express from 'express'
 import request from 'supertest'
 import { store } from '../src/data/memoryStore'
+import { getDb } from '../src/db/database'
 import queueRoutes from '../src/routes/queueRoutes'
+import historyRoutes from '../src/routes/historyRoutes'
+import serviceRoutes from '../src/routes/serviceRoutes'
 
 const app = express()
 app.use(express.json())
 app.use('/api/queue', queueRoutes)
+app.use('/api/history', historyRoutes)
+app.use('/api/services', serviceRoutes)
 
 // Seed data (memoryStore.ts): service 1 has TICK-101 in_progress + TICK-102 waiting.
 // Service 2 (duration 20, medium) and service 3 (duration 10, medium) are empty. Service 4 is closed.
@@ -14,7 +19,12 @@ const base = { serviceId: 2, userName: 'Test User', studentId: 'S100', notes: 'N
 const join = (body: object) => request(app).post('/api/queue/join').send(body)
 const queueOf = async (serviceId: number) => (await request(app).get(`/api/queue/${serviceId}`)).body.data
 
-beforeEach(() => store.reset())
+beforeEach(() => {
+  store.reset() // also resets the SQLite database
+})
+
+const historyOf = async () => (await request(app).get('/api/history')).body.data
+const ticketOf = async (id: string) => (await request(app).get(`/api/queue/status/${id}`)).body.data
 
 describe('GET queue lists', () => {
   it('GET / returns every active ticket', async () => {
@@ -23,7 +33,7 @@ describe('GET queue lists', () => {
     expect(res.body.data).toHaveLength(2)
   })
   it('GET /:serviceId returns that service queue in position order', async () => {
-    expect((await queueOf(1)).map((t: any) => t.id)).toEqual(['TICK-101', 'TICK-102'])
+    expect((await queueOf(1)).map((t: { id: string }) => t.id)).toEqual(['TICK-101', 'TICK-102'])
     expect(await queueOf(2)).toEqual([])
   })
 })
@@ -86,7 +96,7 @@ describe('POST /join behaviour', () => {
     const high = await join({ ...base, studentId: 'S2', priority: 'high' })
     expect(high.body.data.position).toBe(1)
     const order = await queueOf(2)
-    expect(order.map((t: any) => t.id)).toEqual([high.body.data.id, low.body.data.id])
+    expect(order.map((t: { id: string }) => t.id)).toEqual([high.body.data.id, low.body.data.id])
     expect(order[1].position).toBe(2)
     expect(order[1].estimatedWait).toBe(20)
   })
@@ -119,8 +129,8 @@ describe('POST /leave', () => {
   it('cancels the ticket, archives it, and moves the line up', async () => {
     const res = await request(app).post('/api/queue/leave').send({ ticketId: 'TICK-101' })
     expect(res.status).toBe(200)
-    expect(store.history[0]).toMatchObject({ id: 'TICK-101', status: 'cancelled' })
-    const t102 = store.tickets.find((t) => t.id === 'TICK-102')!
+    expect((await historyOf())[0]).toMatchObject({ id: 'TICK-101', status: 'cancelled' })
+    const t102 = await ticketOf('TICK-102')
     expect(t102.position).toBe(1)
     expect(t102.estimatedWait).toBe(0)
   })
@@ -129,7 +139,7 @@ describe('POST /leave', () => {
     const b = await join({ ...base, studentId: 'B' })
     const c = await join({ ...base, studentId: 'C' })
     await request(app).post('/api/queue/leave').send({ ticketId: b.body.data.id })
-    const ticketC = store.tickets.find((t) => t.id === c.body.data.id)!
+    const ticketC = await ticketOf(c.body.data.id)
     expect(ticketC.position).toBe(2)
     expect(ticketC.estimatedWait).toBe(20)
   })
@@ -142,14 +152,14 @@ describe('POST /serve-next', () => {
     const res = await serve(1)
     expect(res.status).toBe(200)
     expect(res.body.data).toMatchObject({ id: 'TICK-102', status: 'in_progress', position: 1, estimatedWait: 0 })
-    expect(store.history[0]).toMatchObject({ id: 'TICK-101', status: 'completed' })
+    expect((await historyOf())[0]).toMatchObject({ id: 'TICK-101', status: 'completed' })
   })
   it('keeps positions unique when nobody is in progress yet', async () => {
     await join({ ...base, studentId: 'A' })
     await join({ ...base, studentId: 'B' })
     await join({ ...base, studentId: 'C' })
     await serve(2)
-    const positions = (await queueOf(2)).map((t: any) => t.position)
+    const positions = (await queueOf(2)).map((t: { position: number }) => t.position)
     expect(positions).toEqual([1, 2, 3])
   })
   it('serves the highest-priority waiting ticket first', async () => {
@@ -168,5 +178,83 @@ describe('POST /serve-next', () => {
   it('returns 400 for an empty queue or a missing service ID', async () => {
     expect((await serve(2)).status).toBe(400)
     expect((await serve()).status).toBe(400)
+  })
+})
+
+describe('user-linked tickets and history filter', () => {
+  it('rejects prototype keys as a priority instead of failing in the database', async () => {
+    const res = await join({ ...base, priority: 'constructor' })
+    expect(res.status).toBe(400)
+    expect(res.body.details.priority).toBeDefined()
+  })
+  it('returns 400 for a userId that does not exist', async () => {
+    const res = await join({ ...base, userId: 'ghost' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/user/i)
+  })
+  it('links a ticket to a user and filters /api/history by that user', async () => {
+    getDb().prepare(`INSERT INTO UserCredentials (user_id, email, password_hash, role) VALUES ('u-7', 'a@b.com', 'h', 'user')`).run()
+    const mine = await join({ ...base, userId: 'u-7' })
+    await request(app).post('/api/queue/leave').send({ ticketId: mine.body.data.id })
+    const filtered = (await request(app).get('/api/history?userId=u-7')).body.data
+    expect(filtered.map((t: { id: string }) => t.id)).toEqual([mine.body.data.id])
+    expect(await historyOf()).toHaveLength(2) // TICK-098 from the seed + the cancelled one
+  })
+})
+
+describe('SQLite service integration & admin queue controls', () => {
+  it('lets people join a service created via POST /api/services', async () => {
+    const createdSvc = await request(app)
+      .post('/api/services')
+      .send({ name: 'Tutoring', description: 'Peer tutoring', duration: 25, priority: 'low' })
+    expect(createdSvc.status).toBe(201)
+    const serviceId = createdSvc.body.data.id
+
+    const a = await join({ ...base, serviceId })
+    const b = await join({ ...base, serviceId, studentId: 'S2' })
+    expect(a.status).toBe(201)
+    expect(b.body.data).toMatchObject({ position: 2, estimatedWait: 25, serviceName: 'Tutoring' })
+  })
+
+  it('uses current open/closed toggle and updated duration from SQLite', async () => {
+    await request(app).patch('/api/services/2/toggle')
+    expect((await join(base)).status).toBe(400)
+
+    await request(app)
+      .put('/api/services/3')
+      .send({ name: 'Registrar & Records', description: 'Updated', duration: 7, priority: 'medium' })
+    await join({ ...base, serviceId: 3 })
+    expect((await join({ ...base, serviceId: 3, studentId: 'S2' })).body.data.estimatedWait).toBe(7)
+  })
+
+  it('returns 404 for a service deleted via DELETE /api/services/:id', async () => {
+    await request(app).delete('/api/services/2')
+    expect((await join(base)).status).toBe(404)
+  })
+
+  it('allows admin to reorder waiting tickets via POST /api/queue/reorder and preserves order on serve-next', async () => {
+    const t1 = await join({ ...base, studentId: 'A', priority: 'medium' })
+    const t2 = await join({ ...base, studentId: 'B', priority: 'medium' })
+    const res = await request(app)
+      .post('/api/queue/reorder')
+      .send({ ticketId: t2.body.data.id, direction: 'up' })
+
+    expect(res.status).toBe(200)
+    expect(res.body.data.map((t: { id: string }) => t.id)).toEqual([t2.body.data.id, t1.body.data.id])
+
+    // Serving next MUST serve the reordered #1 waiting ticket (t2), not revert to arrival order (t1)
+    const servedRes = await request(app).post('/api/queue/serve-next').send({ serviceId: 2 })
+    expect(servedRes.status).toBe(200)
+    expect(servedRes.body.data.id).toBe(t2.body.data.id)
+  })
+
+  it('allows admin to remove a waiting ticket with reason via POST /api/queue/remove', async () => {
+    const t1 = await join({ ...base, studentId: 'A' })
+    const res = await request(app)
+      .post('/api/queue/remove')
+      .send({ ticketId: t1.body.data.id, reason: 'No show at counter' })
+
+    expect(res.status).toBe(200)
+    expect(res.body.data.status).toBe('cancelled')
   })
 })
