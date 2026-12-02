@@ -50,6 +50,7 @@ interface QueueContextType {
   tickets: Ticket[]
   history: Ticket[]
   notifications: NotificationItem[]
+  apiConnected: boolean
   currentRole: UserRole
   setCurrentRole: (role: UserRole) => void
   currentUser: AuthUser | null
@@ -113,6 +114,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [tickets, setTickets] = useState<Ticket[]>([])
   const [history, setHistory] = useState<Ticket[]>([])
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [apiConnected, setApiConnected] = useState<boolean>(true)
   const [currentRole, setCurrentRoleState] = useState<UserRole>(loadStoredRole)
   const [currentUser, setCurrentUserState] = useState<AuthUser | null>(loadStoredUser)
 
@@ -165,7 +167,14 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (servicesRes.ok) {
         const sJson = await servicesRes.json()
-        if (sJson.success) setServices(sJson.data)
+        if (sJson.success) {
+          setServices(sJson.data)
+          setApiConnected(true)
+        } else {
+          setApiConnected(false)
+        }
+      } else {
+        setApiConnected(false)
       }
       if (queueRes.ok) {
         const qJson = await queueRes.json()
@@ -181,6 +190,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     } catch (error) {
       console.error('Error hydrating data from QueueSmart API:', error)
+      setApiConnected(false)
     }
   }, [currentRole, currentUserId])
 
@@ -413,6 +423,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         tickets,
         history,
         notifications,
+        apiConnected,
         currentRole,
         setCurrentRole,
         currentUser,

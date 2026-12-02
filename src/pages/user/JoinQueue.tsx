@@ -29,7 +29,7 @@ interface SmartInsights {
 export const JoinQueue: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { services, tickets, currentUser, joinQueue } = useQueue()
+  const { services, tickets, currentUser, apiConnected, refreshData, joinQueue } = useQueue()
 
   const preselectedServiceId = Number(searchParams.get('service')) || (services[0] ? services[0].id : 1)
 
@@ -121,6 +121,20 @@ export const JoinQueue: React.FC = () => {
         {/* Left Side: Department & Service Selection */}
         <section className="service-picker-section">
           <h2>1. Select Campus Service</h2>
+          {!apiConnected && services.length === 0 && (
+            <div className="smart-advisor-card smart-advisor--high">
+              <div className="smart-advisor-header">
+                <span className="smart-advisor-title">⚠️ Backend API Not Connected</span>
+              </div>
+              <p className="smart-advisor-msg">
+                Could not load services from <code>http://localhost:5001</code>. Start both servers using{' '}
+                <code>npm run dev:all</code> in the project root, then click Retry.
+              </p>
+              <button type="button" className="btn-switch-alt" onClick={() => void refreshData()}>
+                🔄 Retry Connection
+              </button>
+            </div>
+          )}
           <div className="service-options-list">
             {services.map((service) => {
               const queueCount = tickets.filter(
