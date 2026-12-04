@@ -16,7 +16,7 @@
     h1, h2, h3 { color: #0f172a; font-weight: 700; }
     h1 { border-bottom: 3px solid #2563eb; padding-bottom: 0.5rem; font-size: 1.75rem; }
     h2 { border-bottom: 1px solid #e2e8f0; padding-bottom: 0.3rem; margin-top: 1.75rem; font-size: 1.25rem; }
-    h3 { font-size: 1.05rem; margin-top: 1.1rem; }
+    h3 { font-size: 1.05rem; margin-top: 1.1rem; page-break-after: avoid; break-after: avoid; }
     .note-box {
       background-color: #eff6ff;
       border-left: 4px solid #2563eb;
@@ -30,10 +30,11 @@
     pre {
       background-color: #0f172a;
       color: #f8fafc;
-      padding: 0.9rem 1rem;
+      padding: 0.85rem 0.95rem;
       border-radius: 8px;
-      overflow-x: auto;
-      font-size: 0.76rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.72rem;
       line-height: 1.4;
       page-break-inside: avoid;
     }
