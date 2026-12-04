@@ -53,9 +53,22 @@ export function createNotification(
   const type = input.type ?? 'info'
 
   let validUserId: string | null = null
-  if (input.userId) {
+  if (input.userId !== undefined) {
     const exists = db.prepare('SELECT 1 FROM UserCredentials WHERE user_id = ?').get(input.userId)
-    if (exists) validUserId = input.userId
+    if (!exists) {
+      // Never downgrade a user-targeted notification into a global broadcast
+      return {
+        id,
+        userId: input.userId,
+        ticketId: input.ticketId,
+        serviceName: input.serviceName,
+        message: input.message,
+        type,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        status: 'sent'
+      }
+    }
+    validUserId = input.userId
   }
 
   db.prepare(

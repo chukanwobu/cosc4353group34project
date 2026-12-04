@@ -1,10 +1,43 @@
 import bcrypt from 'bcryptjs'
+import crypto from 'node:crypto'
 import { getDb } from '../db/database'
 import { store } from '../data/memoryStore'
 import { SafeUser, RegisterDTO, LoginDTO, AuthResponse, UserRole } from '../types/user'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/
+const TOKEN_SECRET = process.env.AUTH_TOKEN_SECRET || 'queuesmart-cosc4353-hmac-secret'
+
+export function createAuthToken(userId: string, role: UserRole): string {
+  const payload = Buffer.from(
+    JSON.stringify({ sub: userId, role, iat: Date.now() }),
+    'utf8'
+  ).toString('base64url')
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url')
+  return `${payload}.${sig}`
+}
+
+export function verifyAuthToken(token: string): { sub: string; role: UserRole } | null {
+  const parts = token.split('.')
+  if (parts.length !== 2) return null
+  const [payload, sig] = parts
+  const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url')
+  const a = Buffer.from(sig)
+  const b = Buffer.from(expectedSig)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sub?: unknown
+      role?: unknown
+    }
+    if (typeof parsed.sub === 'string' && (parsed.role === 'user' || parsed.role === 'admin')) {
+      return { sub: parsed.sub, role: parsed.role }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
 
 interface JoinedUserRecord {
   user_id: string
@@ -158,7 +191,13 @@ export class AuthService {
    * Authenticate an existing user using bcrypt password comparison against UserCredentials
    */
   public login(dto: LoginDTO): { auth?: AuthResponse; error?: string; status?: number } {
-    if (!dto.email || !dto.password) {
+    if (
+      !dto ||
+      typeof dto.email !== 'string' ||
+      !dto.email.trim() ||
+      typeof dto.password !== 'string' ||
+      !dto.password
+    ) {
       return {
         error: 'Email and password are required.',
         status: 400
@@ -202,7 +241,7 @@ export class AuthService {
         preferences: record.preferences || undefined,
         createdAt: record.created_at
       },
-      token: `jwt-auth-${record.user_id}-${Date.now()}`
+      token: createAuthToken(record.user_id, record.role)
     }
 
     return {

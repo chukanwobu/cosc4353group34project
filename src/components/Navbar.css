@@ -139,6 +139,16 @@
   color: #ffffff;
 }
 
+@media (max-width: 1080px) {
+  .navbar__container {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .navbar__actions {
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 768px) {
   .navbar__container {
     flex-direction: column;
@@ -151,5 +161,6 @@
   }
   .navbar__actions {
     justify-content: space-between;
+    flex-wrap: wrap;
   }
 }

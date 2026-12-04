@@ -32,6 +32,19 @@ describe('Administrator Reporting Module (/api/reports)', () => {
       expect(res.body.error).toMatch(/Administrator/i)
     })
 
+    it('should allow access using a signed Bearer token returned by /api/auth/login', async () => {
+      const loginRes = await request(app).post('/api/auth/login').send({
+        email: 'admin@queuesmart.com',
+        password: 'admin1234'
+      })
+      const token = loginRes.body.data.token
+      const res = await request(app)
+        .get('/api/reports/summary')
+        .set('Authorization', `Bearer ${token}`)
+      expect(res.status).toBe(200)
+      expect(res.body.success).toBe(true)
+    })
+
     it('should allow access for seeded Administrator account (usr-2)', async () => {
       const res = await request(app)
         .get('/api/reports/summary')
@@ -81,11 +94,21 @@ describe('Administrator Reporting Module (/api/reports)', () => {
       expect(report.serviceActivity[0].serviceId).toBe(3)
     })
 
-    it('should reject invalid date, serviceId, or status filters with 400 Bad Request', async () => {
+    it('should reject invalid date, prototype status keys, inverted ranges, or serviceId with 400 Bad Request', async () => {
       const badDate = await request(app)
         .get('/api/reports/summary?startDate=12-01-2026')
         .set('x-user-id', 'usr-2')
       expect(badDate.status).toBe(400)
+
+      const nonexistentCalendarDate = await request(app)
+        .get('/api/reports/summary?startDate=2026-02-31')
+        .set('x-user-id', 'usr-2')
+      expect(nonexistentCalendarDate.status).toBe(400)
+
+      const invertedRange = await request(app)
+        .get('/api/reports/summary?startDate=2026-12-10&endDate=2026-12-01')
+        .set('x-user-id', 'usr-2')
+      expect(invertedRange.status).toBe(400)
 
       const badSvc = await request(app)
         .get('/api/reports/summary?serviceId=abc')
@@ -93,9 +116,25 @@ describe('Administrator Reporting Module (/api/reports)', () => {
       expect(badSvc.status).toBe(400)
 
       const badStatus = await request(app)
-        .get('/api/reports/summary?status=unknown')
+        .get('/api/reports/summary?status=constructor')
         .set('x-user-id', 'usr-2')
       expect(badStatus.status).toBe(400)
+    })
+
+    it('should neutralize potential CSV formula injection payloads', async () => {
+      await request(app).post('/api/queue/join').send({
+        serviceId: 2,
+        userName: '=CMD()',
+        studentId: '+123',
+        notes: '@SUM(1+1)'
+      })
+      const res = await request(app)
+        .get('/api/reports/export?format=csv')
+        .set('x-user-id', 'usr-2')
+      expect(res.status).toBe(200)
+      expect(res.text).toContain("'=CMD()")
+      expect(res.text).toContain("'+123")
+      expect(res.text).toContain("'@SUM(1+1)")
     })
   })
 

@@ -1,23 +1,29 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, FocusEvent, FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { registerApi } from '../../services/authApi'
 import './Login.css' // shares the Login styles so both screens look the same
 
-type Field = 'email' | 'password' | 'confirmPassword'
+type Field = 'name' | 'studentId' | 'email' | 'password' | 'confirmPassword'
 type Values = Record<Field, string>
 type Errors = Partial<Record<Field, string>>
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-const TAKEN_EMAILS = ['user@queuesmart.com', 'admin@queuesmart.com']
-
 function validate(field: Field, value: string, all: Values): string {
+  if (field === 'name') {
+    const trimmed = value.trim()
+    if (!trimmed) return 'Enter your full name.'
+    if (trimmed.length < 2) return 'Full name must be at least 2 characters.'
+    if (trimmed.length > 100) return 'Full name must be 100 characters or fewer.'
+  }
+  if (field === 'studentId') {
+    if (value.trim().length > 20) return 'Student ID must be 20 characters or fewer.'
+  }
   if (field === 'email') {
-    if (!value.trim()) return 'Enter your email address.'
-    if (!EMAIL_PATTERN.test(value)) return 'Enter a valid email, like name@example.com.'
-    if (TAKEN_EMAILS.includes(value.trim().toLowerCase()))
-      return 'An account with this email already exists. Try logging in instead.'
+    const trimmed = value.trim()
+    if (!trimmed) return 'Enter your email address.'
+    if (!EMAIL_PATTERN.test(trimmed)) return 'Enter a valid email, like name@example.com.'
   }
   if (field === 'password') {
     if (!value) return 'Create a password.'
@@ -34,12 +40,27 @@ function validate(field: Field, value: string, all: Values): string {
 
 function Register() {
   const navigate = useNavigate()
-  const [values, setValues] = useState<Values>({ email: '', password: '', confirmPassword: '' })
+  const redirectTimerRef = useRef<number | null>(null)
+  const [values, setValues] = useState<Values>({
+    name: '',
+    studentId: '',
+    email: '',
+    password: '',
+    confirmPassword: ''
+  })
   const [errors, setErrors] = useState<Errors>({})
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [serverError, setServerError] = useState('')
   const [success, setSuccess] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current)
+      }
+    }
+  }, [])
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
     const field = e.target.name as Field
@@ -67,42 +88,53 @@ function Register() {
     e.preventDefault()
 
     const nextErrors: Errors = {
+      name: validate('name', values.name, values),
+      studentId: validate('studentId', values.studentId, values),
       email: validate('email', values.email, values),
       password: validate('password', values.password, values),
       confirmPassword: validate('confirmPassword', values.confirmPassword, values),
     }
     setErrors(nextErrors)
-    setTouched({ email: true, password: true, confirmPassword: true })
-    if (nextErrors.email || nextErrors.password || nextErrors.confirmPassword) return
+    setTouched({
+      name: true,
+      studentId: true,
+      email: true,
+      password: true,
+      confirmPassword: true
+    })
+    if (Object.values(nextErrors).some(Boolean)) return
 
     setIsLoading(true)
     setServerError('')
 
     // 1. Call Backend REST API endpoint (POST /api/auth/register)
     const apiRes = await registerApi({
-      email: values.email,
+      email: values.email.trim(),
       password: values.password,
-      name: values.email.split('@')[0],
+      name: values.name.trim(),
+      studentId: values.studentId.trim() || undefined,
       role: 'user'
     })
 
     if (apiRes.success) {
       setSuccess(true)
       setIsLoading(false)
-      setTimeout(() => navigate('/login'), 1500)
+      redirectTimerRef.current = window.setTimeout(() => navigate('/login'), 1500)
       return
     }
 
-    if (apiRes.error && !apiRes.error.includes('Unable to connect')) {
-      setServerError(apiRes.error)
-      setIsLoading(false)
-      return
+    if (apiRes.details) {
+      setErrors((prev) => ({
+        ...prev,
+        ...(apiRes.details?.name ? { name: apiRes.details.name } : {}),
+        ...(apiRes.details?.studentId ? { studentId: apiRes.details.studentId } : {}),
+        ...(apiRes.details?.email ? { email: apiRes.details.email } : {}),
+        ...(apiRes.details?.password ? { password: apiRes.details.password } : {})
+      }))
     }
 
-    // 2. Fallback offline registration
-    setSuccess(true)
+    setServerError(apiRes.error || 'Could not create your account. Please try again.')
     setIsLoading(false)
-    setTimeout(() => navigate('/login'), 1500)
   }
 
   return (
@@ -124,6 +156,48 @@ function Register() {
         )}
 
         <form onSubmit={handleSubmit} noValidate>
+          <div className="login__field">
+            <label htmlFor="name">Full Name</label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              maxLength={100}
+              value={values.name}
+              onChange={handleChange}
+              onBlur={handleBlur}
+              aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? 'name-error' : undefined}
+            />
+            {errors.name && (
+              <span id="name-error" className="login__error">
+                {errors.name}
+              </span>
+            )}
+          </div>
+
+          <div className="login__field">
+            <label htmlFor="studentId">Student ID (optional)</label>
+            <input
+              id="studentId"
+              name="studentId"
+              type="text"
+              maxLength={20}
+              placeholder="e.g., 2229999"
+              value={values.studentId}
+              onChange={handleChange}
+              onBlur={handleBlur}
+              aria-invalid={!!errors.studentId}
+              aria-describedby={errors.studentId ? 'studentId-error' : undefined}
+            />
+            {errors.studentId && (
+              <span id="studentId-error" className="login__error">
+                {errors.studentId}
+              </span>
+            )}
+          </div>
+
           <div className="login__field">
             <label htmlFor="email">Email</label>
             <input

@@ -117,10 +117,10 @@ export function getSmartInsights(
         ? 'moderate'
         : 'low'
 
-  // Find least-busy historical hour across campus hours (8 AM - 5 PM)
+  // Find least-busy historical hour across local campus hours (8 AM - 5 PM)
   const hourRows = db
     .prepare(
-      `SELECT CAST(strftime('%H', join_time) AS INTEGER) AS hr, COUNT(*) AS cnt
+      `SELECT CAST(strftime('%H', join_time, 'localtime') AS INTEGER) AS hr, COUNT(*) AS cnt
        FROM QueueEntry
        WHERE service_id = ?
        GROUP BY hr`
@@ -167,7 +167,7 @@ export function getSmartInsights(
         serviceName: other.name,
         activeLength: other.active_len,
         estimatedWait: otherWait,
-        minutesSaved: smartEstimatedWait - otherWait,
+        minutesSaved: service.is_open === 0 ? 0 : Math.max(0, smartEstimatedWait - otherWait),
         priority: other.priority
       }
     })
@@ -180,9 +180,13 @@ export function getSmartInsights(
       alternativeServices.length > 0
         ? `${service.name} is currently closed. Switch to ${alternativeServices[0].serviceName} (~${alternativeServices[0].estimatedWait} min wait).`
         : `${service.name} is currently closed. Recommended off-peak window when open: ${bestTimeWindow}.`
-  } else if (congestionLevel === 'high' && alternativeServices.length > 0) {
-    const topAlt = alternativeServices[0]
-    recommendationText = `High wait detected (~${smartEstimatedWait} min). ${topAlt.serviceName} currently has ~${topAlt.estimatedWait} min wait (saves ~${topAlt.minutesSaved} min), or join during off-peak hours (${bestTimeWindow}).`
+  } else if (congestionLevel === 'high') {
+    if (alternativeServices.length > 0) {
+      const topAlt = alternativeServices[0]
+      recommendationText = `High wait detected (~${smartEstimatedWait} min). ${topAlt.serviceName} currently has ~${topAlt.estimatedWait} min wait (saves ~${topAlt.minutesSaved} min), or join during off-peak hours (${bestTimeWindow}).`
+    } else {
+      recommendationText = `High congestion detected (~${smartEstimatedWait} min wait, ${activeQueueLength} in line). Recommended off-peak window: ${bestTimeWindow}.`
+    }
   } else if (congestionLevel === 'low') {
     recommendationText = `Great time to join! ${service.name} has low congestion with minimal wait.`
   } else {
@@ -216,9 +220,14 @@ export function getCampusSmartOverview(db: Db = getDb()): {
   busiestServiceName: string | null
   services: SmartWaitInsights[]
 } {
-  const all = db.prepare('SELECT service_id FROM Service ORDER BY service_id ASC').all() as Array<{
+  const all = db
+    .prepare('SELECT service_id, priority FROM Service ORDER BY service_id ASC')
+    .all() as Array<{
     service_id: number
+    priority: PriorityLevel
   }>
+
+  const priorityMap = new Map(all.map((s) => [s.service_id, s.priority]))
 
   const insights = all
     .map((s) => getSmartInsights(s.service_id, undefined, db))
@@ -243,7 +252,7 @@ export function getCampusSmartOverview(db: Db = getDb()): {
           activeLength: fastest.activeQueueLength,
           estimatedWait: fastest.smartEstimatedWait,
           minutesSaved: 0,
-          priority: 'medium'
+          priority: priorityMap.get(fastest.serviceId) ?? 'medium'
         }
       : null,
     busiestServiceName: busiest && busiest.smartEstimatedWait > 0 ? busiest.serviceName : null,

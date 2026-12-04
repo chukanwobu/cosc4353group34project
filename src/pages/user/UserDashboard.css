@@ -116,13 +116,13 @@
 
 .ticket-notes {
   margin: 0 0 0.5rem 0;
-  color: #94a3b8;
+  color: #cbd5e1;
   font-size: 0.95rem;
 }
 
 .ticket-timestamps {
   font-size: 0.8rem;
-  color: #64748b;
+  color: #cbd5e1;
 }
 
 .ticket-metrics {
@@ -150,7 +150,7 @@
 .metric-title {
   font-size: 0.75rem;
   text-transform: uppercase;
-  color: #94a3b8;
+  color: #cbd5e1;
   margin-bottom: 0.25rem;
   font-weight: 600;
 }
@@ -466,8 +466,19 @@
 }
 
 @media (max-width: 900px) {
+  .user-dashboard-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
   .active-ticket-body {
     grid-template-columns: 1fr;
+  }
+  .ticket-metrics {
+    grid-template-columns: 1fr;
+  }
+  .active-ticket-actions {
+    flex-wrap: wrap;
   }
   .dashboard-grid {
     grid-template-columns: 1fr;

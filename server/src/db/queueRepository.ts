@@ -24,7 +24,8 @@ export class QueueError extends Error {
       | 'TICKET_NOT_FOUND'
       | 'EMPTY_QUEUE'
       | 'UNKNOWN_USER'
-      | 'INVALID_REORDER',
+      | 'INVALID_REORDER'
+      | 'DUPLICATE_ACTIVE_TICKET',
     message: string
   ) {
     super(message)
@@ -126,13 +127,23 @@ function getServiceRow(db: Db, serviceId: number): ServiceRow | undefined {
 }
 
 function nextTicketId(db: Db): string {
-  const row = db
+  const entryRow = db
     .prepare(
       `SELECT COALESCE(MAX(CAST(SUBSTR(entry_id, 6) AS INTEGER)), 100) AS max_id
        FROM QueueEntry WHERE entry_id GLOB 'TICK-[0-9]*'`
     )
     .get() as { max_id: number }
-  return `TICK-${row.max_id + 1}`
+  const notifRow = db
+    .prepare(
+      `SELECT COALESCE(MAX(CAST(SUBSTR(ticket_id, 6) AS INTEGER)), 100) AS max_id
+       FROM NotificationHistory WHERE ticket_id GLOB 'TICK-[0-9]*'`
+    )
+    .get() as { max_id: number }
+  return `TICK-${Math.max(entryRow.max_id, notifRow.max_id) + 1}`
+}
+
+export function recalculateQueuePositions(serviceId: number, db: Db = getDb()): void {
+  recalculatePositions(db, queueIdFor(serviceId))
 }
 
 function recalculatePositions(db: Db, queueId: string): void {
@@ -247,15 +258,55 @@ export function joinQueue(input: JoinInput, db: Db = getDb()): Ticket {
     if (input.userId) {
       const user = db.prepare('SELECT 1 AS ok FROM UserCredentials WHERE user_id = ?').get(input.userId)
       if (!user) throw new QueueError('UNKNOWN_USER', 'User not found.')
+
+      const dup = db
+        .prepare(
+          `SELECT entry_id FROM QueueEntry
+           WHERE queue_id = ? AND user_id = ? AND status IN ('waiting', 'in_progress')`
+        )
+        .get(queueIdFor(service.service_id), input.userId) as { entry_id: string } | undefined
+      if (dup) {
+        throw new QueueError(
+          'DUPLICATE_ACTIVE_TICKET',
+          'You already have an active ticket in this service queue.'
+        )
+      }
     }
 
     const queueId = ensureQueue(db, service)
     const entryId = nextTicketId(db)
+    const effectivePriority = input.priority ?? service.priority
+    const rankMap: Record<PriorityLevel, number> = { high: 3, medium: 2, low: 1 }
+    const newRank = rankMap[effectivePriority] ?? 1
+
+    // If waiting rows currently carry manual custom_order, place the newcomer
+    // at the end of its priority tier (before strictly lower-priority rows).
+    const waitingCustom = db
+      .prepare(
+        `SELECT entry_id, priority, custom_order FROM QueueEntry
+         WHERE queue_id = ? AND status = 'waiting' AND custom_order IS NOT NULL
+         ORDER BY custom_order ASC`
+      )
+      .all(queueId) as Array<{ entry_id: string; priority: PriorityLevel; custom_order: number }>
+
+    let assignedCustomOrder: number | null = null
+    if (waitingCustom.length > 0) {
+      const insertAt = waitingCustom.findIndex((w) => (rankMap[w.priority] ?? 1) < newRank)
+      if (insertAt === -1) {
+        assignedCustomOrder = waitingCustom[waitingCustom.length - 1].custom_order + 1
+      } else {
+        assignedCustomOrder = waitingCustom[insertAt].custom_order
+        const shiftStmt = db.prepare(`UPDATE QueueEntry SET custom_order = custom_order + 1 WHERE entry_id = ?`)
+        for (let i = insertAt; i < waitingCustom.length; i++) {
+          shiftStmt.run(waitingCustom[i].entry_id)
+        }
+      }
+    }
 
     db.prepare(
       `INSERT INTO QueueEntry
-         (entry_id, queue_id, service_id, user_id, user_name, student_id, notes, position, priority, status, estimated_wait)
-       VALUES (@entryId, @queueId, @serviceId, @userId, @userName, @studentId, @notes, 0, @priority, 'waiting', 0)`
+         (entry_id, queue_id, service_id, user_id, user_name, student_id, notes, position, custom_order, priority, status, estimated_wait)
+       VALUES (@entryId, @queueId, @serviceId, @userId, @userName, @studentId, @notes, 0, @customOrder, @priority, 'waiting', 0)`
     ).run({
       entryId,
       queueId,
@@ -264,7 +315,8 @@ export function joinQueue(input: JoinInput, db: Db = getDb()): Ticket {
       userName: input.userName.trim(),
       studentId: input.studentId.trim(),
       notes: input.notes.trim(),
-      priority: input.priority ?? service.priority
+      customOrder: assignedCustomOrder,
+      priority: effectivePriority
     })
 
     recalculatePositions(db, queueId)
@@ -280,8 +332,14 @@ export function leaveQueue(ticketId: string, db: Db = getDb()): Ticket {
       .get(ticketId) as { queue_id: string } | undefined
     if (!row) throw new QueueError('TICKET_NOT_FOUND', 'Ticket not found in active queue.')
 
-    db.prepare(`UPDATE QueueEntry SET status = 'canceled', position = 0, estimated_wait = 0 WHERE entry_id = ?`).run(ticketId)
+    db.prepare(`UPDATE QueueEntry SET status = 'canceled', position = 0, custom_order = NULL, estimated_wait = 0 WHERE entry_id = ?`).run(ticketId)
     recalculatePositions(db, row.queue_id)
+    const remainingWaiting = db
+      .prepare(`SELECT COUNT(*) AS n FROM QueueEntry WHERE queue_id = ? AND status = 'waiting'`)
+      .get(row.queue_id) as { n: number }
+    if (remainingWaiting.n <= 1) {
+      db.prepare(`UPDATE QueueEntry SET custom_order = NULL WHERE queue_id = ?`).run(row.queue_id)
+    }
     return findTicket(db, ticketId)!
   })
   return run.immediate()
@@ -354,7 +412,7 @@ export function serveNext(serviceId: number, db: Db = getDb()): ServeResult {
       .prepare(`SELECT entry_id FROM QueueEntry WHERE queue_id = ? AND status = 'in_progress'`)
       .get(queueId) as { entry_id: string } | undefined
     if (current) {
-      db.prepare(`UPDATE QueueEntry SET status = 'served', position = 0, estimated_wait = 0 WHERE entry_id = ?`).run(
+      db.prepare(`UPDATE QueueEntry SET status = 'served', position = 0, custom_order = NULL, estimated_wait = 0 WHERE entry_id = ?`).run(
         current.entry_id
       )
     }
@@ -365,8 +423,15 @@ export function serveNext(serviceId: number, db: Db = getDb()): ServeResult {
       .get(queueId) as { entry_id: string } | undefined
 
     if (next) {
-      db.prepare(`UPDATE QueueEntry SET status = 'in_progress' WHERE entry_id = ?`).run(next.entry_id)
+      db.prepare(`UPDATE QueueEntry SET status = 'in_progress', custom_order = NULL WHERE entry_id = ?`).run(next.entry_id)
       recalculatePositions(db, queueId)
+    }
+
+    const remainingWaiting = db
+      .prepare(`SELECT COUNT(*) AS n FROM QueueEntry WHERE queue_id = ? AND status = 'waiting'`)
+      .get(queueId) as { n: number }
+    if (remainingWaiting.n <= 1) {
+      db.prepare(`UPDATE QueueEntry SET custom_order = NULL WHERE queue_id = ?`).run(queueId)
     }
 
     return {

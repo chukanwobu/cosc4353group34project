@@ -27,6 +27,8 @@
 }
 
 .back-button {
+  display: inline-block;
+  text-decoration: none;
   background-color: #f1f5f9;
   color: #334155;
   border: 1px solid #cbd5e1;

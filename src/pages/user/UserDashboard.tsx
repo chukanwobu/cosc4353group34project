@@ -17,6 +17,8 @@ export const UserDashboard: React.FC = () => {
   const navigate = useNavigate()
   const { services, tickets, currentUser, leaveQueue } = useQueue()
   const [smartOverview, setSmartOverview] = useState<SmartOverview | null>(null)
+  const [confirmLeaveTicketId, setConfirmLeaveTicketId] = useState<string | null>(null)
+  const [isLeaving, setIsLeaving] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -40,15 +42,25 @@ export const UserDashboard: React.FC = () => {
 
   const firstName = currentUser?.name?.split(' ')[0] || 'Student'
 
-  // Find logged-in user's active ticket strictly (no cross-user fallback)
+  // Find logged-in user's active ticket strictly (no cross-user name collision fallback)
   const activeTicket = currentUser
     ? tickets.find(
         (t) =>
           (t.userId && t.userId === currentUser.id) ||
-          (currentUser.studentId && t.studentId === currentUser.studentId) ||
-          t.userName === currentUser.name
+          (!t.userId && Boolean(currentUser.studentId) && t.studentId === currentUser.studentId)
       )
     : undefined
+
+  const handleConfirmLeave = async (ticketId: string) => {
+    if (isLeaving) return
+    setIsLeaving(true)
+    try {
+      await leaveQueue(ticketId)
+      setConfirmLeaveTicketId(null)
+    } finally {
+      setIsLeaving(false)
+    }
+  }
 
   const openServices = services.filter((s) => s.isOpen)
 
@@ -115,17 +127,40 @@ export const UserDashboard: React.FC = () => {
 
           <div className="active-ticket-actions">
             <button
+              type="button"
               className="btn-primary"
               onClick={() => navigate('/queue-status')}
             >
               View Live Tracker & Details
             </button>
-            <button
-              className="btn-danger-outline"
-              onClick={() => leaveQueue(activeTicket.id)}
-            >
-              Leave Line
-            </button>
+            {confirmLeaveTicketId === activeTicket.id ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-danger-outline"
+                  disabled={isLeaving}
+                  onClick={() => void handleConfirmLeave(activeTicket.id)}
+                >
+                  {isLeaving ? 'Leaving...' : 'Confirm Leave Line'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={isLeaving}
+                  onClick={() => setConfirmLeaveTicketId(null)}
+                >
+                  Keep Spot
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn-danger-outline"
+                onClick={() => setConfirmLeaveTicketId(activeTicket.id)}
+              >
+                Leave Line
+              </button>
+            )}
           </div>
         </section>
       ) : (

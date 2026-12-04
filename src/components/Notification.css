@@ -16,9 +16,9 @@
    ========================================================================== */
 
 .notification-container {
-  /* Pin to the top-right corner, above all other content */
+  /* Pin below the sticky navbar on the top-right so it never blocks Log Out or Nav controls */
   position: fixed;
-  top: 1rem;
+  top: 4.75rem;
   right: 1rem;
   z-index: 9999;
 
@@ -30,6 +30,8 @@
   /* Full width on small screens (minus side margins), capped at 400px */
   max-width: 400px;
   width: calc(100% - 2rem);
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
 
   /* Let clicks pass through empty space; toasts re-enable this themselves */
   pointer-events: none;

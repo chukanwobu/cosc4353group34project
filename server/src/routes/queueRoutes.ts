@@ -23,10 +23,22 @@ function sendQueueError(res: Response, err: unknown): boolean {
     UNKNOWN_USER: 400,
     SERVICE_CLOSED: 400,
     EMPTY_QUEUE: 400,
-    INVALID_REORDER: 400
+    INVALID_REORDER: 400,
+    DUPLICATE_ACTIVE_TICKET: 409
   }
   res.status(status[err.code]).json({ success: false, error: err.message })
   return true
+}
+
+function parsePositiveIntId(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isInteger(raw) && raw >= 1 ? raw : null
+  }
+  if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
+    const parsed = Number(raw.trim())
+    return Number.isInteger(parsed) && parsed >= 1 ? parsed : null
+  }
+  return null
 }
 
 function dispatchNotification(opts: {
@@ -43,6 +55,9 @@ function dispatchNotification(opts: {
     type: saved.type,
     timestamp: saved.timestamp || nowTime()
   })
+  if (store.notifications.length > 20) {
+    store.notifications.length = 20
+  }
   return saved
 }
 
@@ -81,13 +96,14 @@ router.get('/:serviceId', (req: Request, res: Response) => {
 
 // POST /api/queue/join - Join a service queue
 router.post('/join', (req: Request, res: Response) => {
-  const { serviceId, userName, studentId, notes, priority }: JoinQueueDTO = req.body
+  const { serviceId, userName, studentId, notes, priority }: JoinQueueDTO = req.body ?? {}
 
+  const parsedServiceId = parsePositiveIntId(serviceId)
   const errors: Record<string, string> = {}
   if (serviceId === undefined || serviceId === null || (serviceId as unknown) === '') {
     errors.serviceId = 'Service ID is required.'
-  } else if (!Number.isInteger(Number(serviceId))) {
-    errors.serviceId = 'Service ID must be a whole number.'
+  } else if (parsedServiceId === null) {
+    errors.serviceId = 'Service ID must be a positive whole number.'
   }
 
   if (!userName || typeof userName !== 'string' || !userName.trim()) {
@@ -104,7 +120,7 @@ router.post('/join', (req: Request, res: Response) => {
 
   if (!notes || typeof notes !== 'string' || !notes.trim()) {
     errors.notes = 'Reason for visit is required.'
-  } else if (notes.length > MAX_NOTES_LENGTH) {
+  } else if (notes.trim().length > MAX_NOTES_LENGTH) {
     errors.notes = `Reason for visit must not exceed ${MAX_NOTES_LENGTH} characters.`
   }
 
@@ -117,18 +133,18 @@ router.post('/join', (req: Request, res: Response) => {
     return
   }
 
-  const targetService = getServiceById(Number(serviceId))
+  const targetService = getServiceById(parsedServiceId!)
   if (!targetService) {
     res.status(404).json({ success: false, error: 'Service not found.' })
     return
   }
 
-  const userId = typeof req.body.userId === 'string' && req.body.userId ? req.body.userId : undefined
+  const userId = typeof req.body.userId === 'string' && req.body.userId.trim() ? req.body.userId.trim() : undefined
 
   let newTicket
   try {
     newTicket = queueRepo.joinQueue({
-      serviceId: Number(serviceId),
+      serviceId: parsedServiceId!,
       userName,
       studentId,
       notes,
@@ -137,10 +153,14 @@ router.post('/join', (req: Request, res: Response) => {
     })
   } catch (err) {
     if (sendQueueError(res, err)) return
-    if (err instanceof Error && err.message.includes('idx_one_active_entry_per_user')) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('QueueEntry.queue_id, QueueEntry.user_id') ||
+        (err as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE')
+    ) {
       res.status(409).json({
         success: false,
-        error: 'You already have an active waiting ticket in this queue.'
+        error: 'You already have an active ticket in this service queue.'
       })
       return
     }
@@ -253,7 +273,11 @@ router.post('/reorder', (req: Request, res: Response) => {
 // POST /api/queue/serve-next - Serve next waiting student
 router.post('/serve-next', (req: Request, res: Response) => {
   const { serviceId } = req.body ?? {}
-  const sId = Number(serviceId)
+  const sId = parsePositiveIntId(serviceId)
+  if (sId === null) {
+    res.status(400).json({ success: false, error: 'A valid positive integer serviceId is required.' })
+    return
+  }
 
   let result
   try {
@@ -272,10 +296,10 @@ router.post('/serve-next', (req: Request, res: Response) => {
       type: 'info'
     })
 
-    // Smart notification lead-time check: notify next waiting student when wait <= 15 min
+    // Smart notification lead-time check: notify next waiting student when wait <= 15 min or next up (pos <= 2)
     const remaining = queueRepo.listQueueForService(sId).filter((t) => t.status === 'waiting')
     const nextUp = remaining[0]
-    if (nextUp && nextUp.estimatedWait <= 15) {
+    if (nextUp && (nextUp.estimatedWait <= 15 || nextUp.position <= 2)) {
       dispatchNotification({
         userId: nextUp.userId,
         ticketId: nextUp.id,

@@ -64,7 +64,7 @@
       <tr><td><strong>A2</strong></td><td>UI / UX &amp; Validation</td><td>Auth, User &amp; Admin dashboards, Service/Queue Mgmt, History, plus new <strong>Smart Queue Advisor</strong> &amp; <strong>Admin Reports</strong> (<code>/admin/reports</code>).</td></tr>
       <tr><td><strong>A3</strong></td><td>REST APIs &amp; Unit Tests</td><td>Modular routers (<code>/api/auth</code>, <code>/api/services</code>, <code>/api/queue</code>, <code>/api/history</code>, <code>/api/notifications</code>) + <code>/api/reports</code> &amp; <code>/api/smart</code>.</td></tr>
       <tr><td><strong>A4</strong></td><td>Database Persistence</td><td>SQLite RDBMS (<code>PRAGMA foreign_keys = ON</code>, WAL mode), 6 tables, <code>bcryptjs</code> encryption, <code>CHECK</code>/<code>UNIQUE</code> constraints, atomic transactions.</td></tr>
-      <tr><td><strong>Final</strong></td><td>Integration, Smart &amp; Reports</td><td>Full frontend-to-SQLite hydration (<code>QueueContext.tsx</code>), CSV/PDFKit exports, smart priority wait insights, and <code>138 / 138</code> passing backend tests.</td></tr>
+      <tr><td><strong>Final</strong></td><td>Integration, Smart &amp; Reports</td><td>Full frontend-to-SQLite hydration (<code>QueueContext.tsx</code>), CSV/PDFKit exports, smart priority wait insights, and <code>144 / 144</code> passing backend tests.</td></tr>
     </tbody>
   </table>
 
@@ -73,7 +73,7 @@
   <ul>
     <li><strong>Front-End (<code>/src</code>):</strong> Full React/TypeScript SPA hydrated from live SQLite-backed endpoints with <code>localStorage</code> session persistence.</li>
     <li><strong>Back-End &amp; Database (<code>/server/src</code>):</strong> Express routers, SQLite repositories, <code>requireAdmin</code> middleware, PDF/CSV report generator, and Smart Advisor.</li>
-    <li><strong>Tests (<code>/server/tests</code>):</strong> 7 automated Vitest test suites (<strong>138 / 138 tests passing</strong>, <strong>89.16%</strong> backend statement coverage).</li>
+    <li><strong>Tests (<code>/server/tests</code>):</strong> 7 automated Vitest test suites (<strong>144 / 144 tests passing</strong>, <strong>88.35%</strong> backend statement coverage).</li>
     <li><strong>Local Startup:</strong> Run <code>npm install &amp;&amp; (cd server &amp;&amp; npm install)</code> then <code>npm run dev:all</code> from repo root (Backend <code>:5001</code> + Frontend <code>:5173</code>).</li>
   </ul>
 
@@ -135,22 +135,22 @@ Average Estimated Wait: 15.8 min  |  Completion Rate: 86%  |  Priority Mix (H/M/
 
   <h2>4. Code Coverage Report (2 points)</h2>
   <p><strong>Scope:</strong> Coverage below reflects all backend &amp; SQLite database files (<code>server/src</code>); frontend is verified via <code>npm run lint</code> (0 errors), <code>tsc -b</code>, <code>vite build</code>, and live integration testing.</p>
-  <pre><code> ✓ tests/auth.test.ts (22)              ✓ tests/reports.test.ts (10)
- ✓ tests/queueRepository.test.ts (47)   ✓ tests/smart.test.ts (5)
- ✓ tests/queueRoutes.test.ts (33)       ✓ tests/history_notif.test.ts (5)
+  <pre><code> ✓ tests/auth.test.ts (22)              ✓ tests/reports.test.ts (12)
+ ✓ tests/queueRepository.test.ts (47)   ✓ tests/smart.test.ts (6)
+ ✓ tests/queueRoutes.test.ts (36)       ✓ tests/history_notif.test.ts (5)
  ✓ tests/services_queue.test.ts (16)
- Test Files: 7 passed (7)  |  Tests: 138 passed (138)  |  Target (&ge;70-80%): PASSED (89.16%)</code></pre>
+ Test Files: 7 passed (7)  |  Tests: 144 passed (144)  |  Target (&ge;70-80%): PASSED (88.35%)</code></pre>
   <table>
     <thead>
       <tr><th>Category</th><th>Statements</th><th>Branches</th><th>Functions</th><th>Lines</th></tr>
     </thead>
     <tbody>
-      <tr><td><strong>All Backend &amp; DB Files (<code>server/src</code>)</strong></td><td><strong>89.16%</strong></td><td><strong>78.85%</strong></td><td><strong>94.20%</strong></td><td><strong>89.16%</strong></td></tr>
-      <tr><td><code>src/db/</code> (SQLite &amp; Repos)</td><td>91.21%</td><td>83.89%</td><td>94.87%</td><td>91.21%</td></tr>
-      <tr><td><code>src/services/</code> (Auth, Reports, Smart)</td><td>90.87%</td><td>80.22%</td><td>93.33%</td><td>90.87%</td></tr>
-      <tr><td><code>src/middleware/adminAuth.ts</code></td><td>97.29%</td><td>83.33%</td><td>100.00%</td><td>97.29%</td></tr>
-      <tr><td><code>src/routes/</code> (REST Routers)</td><td>83.88%</td><td>73.41%</td><td>75.00%</td><td>83.88%</td></tr>
-      <tr><td><code>src/controllers/authController.ts</code></td><td>81.01%</td><td>64.28%</td><td>100.00%</td><td>81.01%</td></tr>
+      <tr><td><strong>All Backend &amp; DB Files (<code>server/src</code>)</strong></td><td><strong>88.35%</strong></td><td><strong>79.53%</strong></td><td><strong>94.59%</strong></td><td><strong>88.35%</strong></td></tr>
+      <tr><td><code>src/db/</code> (SQLite &amp; Repos)</td><td>89.70%</td><td>82.35%</td><td>95.00%</td><td>89.70%</td></tr>
+      <tr><td><code>src/services/</code> (Auth, Reports, Smart)</td><td>92.12%</td><td>81.46%</td><td>94.44%</td><td>92.12%</td></tr>
+      <tr><td><code>src/middleware/adminAuth.ts</code></td><td>86.36%</td><td>92.30%</td><td>100.00%</td><td>86.36%</td></tr>
+      <tr><td><code>src/routes/</code> (REST Routers)</td><td>84.06%</td><td>75.14%</td><td>80.00%</td><td>84.06%</td></tr>
+      <tr><td><code>src/controllers/authController.ts</code></td><td>74.19%</td><td>61.11%</td><td>100.00%</td><td>74.19%</td></tr>
     </tbody>
   </table>
 
@@ -160,8 +160,8 @@ Average Estimated Wait: 15.8 min  |  Completion Rate: 86%  |  Priority Mix (H/M/
       <tr><th>Group Member</th><th>Core Contributions</th><th>Discussion &amp; Coordination Notes</th></tr>
     </thead>
     <tbody>
-      <tr><td><strong>Samuel Sabu</strong></td><td>SQLite Auth (<code>UserCredentials</code>/<code>UserProfile</code> + <code>bcryptjs</code>), Admin RBAC guard (<code>requireAdmin</code>), Smart Wait-Time &amp; Alternative Service Recommender (<code>smartService.ts</code>, UI advisor), full-stack <code>QueueContext.tsx</code> hydration, <code>dev:all</code> launcher, and unit tests.</td><td>Led final end-to-end integration onto <code>main</code>, verified <code>89.16%</code> backend test coverage, and compiled Final Project deliverables.</td></tr>
-      <tr><td><strong>Jordan</strong></td><td>SQLite queue persistence (<code>queueRepository.ts</code> on <code>jordan-queue-db</code>, merged into <code>main</code>), priority + FIFO SQL ranking, atomic join/leave/serve-next/reorder transactions, and 80 queue unit/integration tests.</td><td>Coordinated sequential ticket numbering (<code>TICK-xxx</code>), counter transitions, and live queue demo flow.</td></tr>
+      <tr><td><strong>Samuel Sabu</strong></td><td>SQLite Auth (<code>UserCredentials</code>/<code>UserProfile</code> + <code>bcryptjs</code>), Admin RBAC guard (<code>requireAdmin</code>), Smart Wait-Time &amp; Alternative Service Recommender (<code>smartService.ts</code>, UI advisor), full-stack <code>QueueContext.tsx</code> hydration, <code>dev:all</code> launcher, and unit tests.</td><td>Led final end-to-end integration onto <code>main</code>, verified <code>88.35%</code> backend test coverage, and compiled Final Project deliverables.</td></tr>
+      <tr><td><strong>Jordan</strong></td><td>SQLite queue persistence (<code>queueRepository.ts</code> on <code>jordan-queue-db</code>, merged into <code>main</code>), priority + FIFO SQL ranking, atomic join/leave/serve-next/reorder transactions, and 83 queue unit/integration tests.</td><td>Coordinated sequential ticket numbering (<code>TICK-xxx</code>), counter transitions, and live queue demo flow.</td></tr>
       <tr><td><strong>Chuka Nwobu</strong></td><td>Admin Overview &amp; Service Management UI, SQLite service CRUD (<code>serviceRepository.ts</code>, <code>serviceRoutes.ts</code> with 100-char constraint &amp; queue sync), and co-designed Admin CSV/PDF reporting specs.</td><td>Coordinated open/closed queue status synchronization and Admin reporting &amp; service management demo flow.</td></tr>
       <tr><td><strong>Luis</strong></td><td>Admin Queue Management UI, in-app <code>Notification</code> alerts, central SQLite schema/test isolation updates (<code>database.ts</code>), and history/notification endpoints (<code>/api/history</code>, <code>/api/notifications</code>).</td><td>Coordinated transactional test resets, historical seed records, and user notification/history demo flow.</td></tr>
     </tbody>

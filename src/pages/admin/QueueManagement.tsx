@@ -19,11 +19,12 @@
    1. IMPORTS
    ========================================================================== */
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQueue } from '../../context/QueueContext'
 import './QueueManagement.css'
 
+const DEFAULT_REMOVE_REASON = 'No Show / Did not respond when called'
 
 export const QueueManagement: React.FC = () => {
 
@@ -31,8 +32,8 @@ export const QueueManagement: React.FC = () => {
      2. STATE & DERIVED DATA
      ======================================================================== */
 
-  // Read the optional ?service=<id> query param from the URL
-  const [searchParams] = useSearchParams()
+  // Read/sync the optional ?service=<id> query param from the URL
+  const [searchParams, setSearchParams] = useSearchParams()
 
   // Queue data and actions from the shared QueueContext
   const {
@@ -43,22 +44,19 @@ export const QueueManagement: React.FC = () => {
     removeUserFromQueue,
   } = useQueue()
 
-  // Default tab: the service in the URL, else the first service, else 1
-  const initialServiceId =
-    Number(searchParams.get('service')) || (services[0] ? services[0].id : 1)
+  const urlServiceId = Number(searchParams.get('service'))
 
-  // Which service tab is currently selected
-  const [selectedServiceId, setSelectedServiceId] = useState<number>(initialServiceId)
-
-  // --- Remove Modal State ---
+  // --- Action & Remove Modal State ---
+  const [isMutating, setIsMutating] = useState(false)
   // ID of the ticket being removed (null = modal is closed)
   const [removeTicketId, setRemoveTicketId] = useState<string | null>(null)
   // Reason chosen in the modal's dropdown
-  const [removeReason, setRemoveReason] = useState('No Show / Did not respond when called')
+  const [removeReason, setRemoveReason] = useState(DEFAULT_REMOVE_REASON)
 
   // The full service object for the selected tab (falls back to the first service)
-  const selectedService = services.find((s) => s.id === selectedServiceId) || services[0]
-  const activeServiceId = selectedService ? selectedService.id : selectedServiceId
+  const selectedService =
+    services.find((s) => s.id === urlServiceId) || services[0]
+  const activeServiceId = selectedService ? selectedService.id : 1
 
   // Active tickets (waiting or being served) for the selected service, in queue order
   const serviceTickets = tickets
@@ -80,13 +78,54 @@ export const QueueManagement: React.FC = () => {
      3. EVENT HANDLERS
      ======================================================================== */
 
-  // Confirm the removal: remove the ticket with the chosen reason, then close the modal
-  const handleRemoveSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
+  const closeRemoveModal = () => {
+    setRemoveTicketId(null)
+    setRemoveReason(DEFAULT_REMOVE_REASON)
+  }
 
-    if (removeTicketId) {
-      removeUserFromQueue(removeTicketId, removeReason)
-      setRemoveTicketId(null)
+  useEffect(() => {
+    if (!removeTicketId) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRemoveTicketId(null)
+        setRemoveReason(DEFAULT_REMOVE_REASON)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [removeTicketId])
+
+  const handleServeNext = async () => {
+    if (isMutating || !selectedService?.isOpen) return
+    setIsMutating(true)
+    try {
+      await Promise.resolve(serveNextUser(activeServiceId))
+    } finally {
+      setIsMutating(false)
+    }
+  }
+
+  const handleReorder = async (ticketId: string, direction: 'up' | 'down') => {
+    if (isMutating) return
+    setIsMutating(true)
+    try {
+      await Promise.resolve(reorderQueue(activeServiceId, ticketId, direction))
+    } finally {
+      setIsMutating(false)
+    }
+  }
+
+  // Confirm the removal: remove the ticket with the chosen reason, then close the modal
+  const handleRemoveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!removeTicketId || isMutating) return
+
+    setIsMutating(true)
+    try {
+      await Promise.resolve(removeUserFromQueue(removeTicketId, removeReason))
+      closeRemoveModal()
+    } finally {
+      setIsMutating(false)
     }
   }
 
@@ -103,8 +142,8 @@ export const QueueManagement: React.FC = () => {
           <p>Serve next students, reorder queue positions, or remove tickets with reasons.</p>
         </div>
 
-        <Link to="/admin">
-          <button className="back-button">← Back to Overview</button>
+        <Link to="/admin" className="back-button">
+          ← Back to Overview
         </Link>
       </div>
 
@@ -125,8 +164,9 @@ export const QueueManagement: React.FC = () => {
           return (
             <button
               key={service.id}
+              type="button"
               className={`tab-btn ${service.id === activeServiceId ? 'tab-btn--active' : ''}`}
-              onClick={() => setSelectedServiceId(service.id)}
+              onClick={() => setSearchParams({ service: String(service.id) })}
             >
               <span className="tab-name">{service.name}</span>
               <span className="tab-badge">{queueCount}</span>
@@ -152,13 +192,14 @@ export const QueueManagement: React.FC = () => {
             </p>
           </div>
 
-          {/* Disabled when the queue is empty or the service is closed */}
+          {/* Disabled when the queue is empty, closed, or updating */}
           <button
+            type="button"
             className="btn-serve-next"
-            disabled={serviceTickets.length === 0 || !selectedService?.isOpen}
-            onClick={() => serveNextUser(activeServiceId)}
+            disabled={isMutating || serviceTickets.length === 0 || !selectedService?.isOpen}
+            onClick={handleServeNext}
           >
-            🔔 Serve Next Student
+            {isMutating ? 'Updating...' : '🔔 Serve Next Student'}
           </button>
         </div>
 
@@ -181,10 +222,13 @@ export const QueueManagement: React.FC = () => {
 
             {/* Finishes the current student and calls the next one */}
             <button
+              type="button"
               className="btn-complete-service"
-              onClick={() => serveNextUser(activeServiceId)}
+              disabled={isMutating || !selectedService?.isOpen}
+              title={!selectedService?.isOpen ? 'Reopen the queue to complete & serve next' : undefined}
+              onClick={handleServeNext}
             >
-              ✓ Complete & Next
+              {isMutating ? 'Updating...' : '✓ Complete & Next'}
             </button>
           </div>
         )}
@@ -242,29 +286,40 @@ export const QueueManagement: React.FC = () => {
 
                     {/* Reorder buttons: first row can't go up, last row can't go down */}
                     <td className="reorder-cell">
-                      <button
-                        className="btn-reorder"
-                        disabled={idx === 0}
-                        onClick={() => reorderQueue(activeServiceId, ticket.id, 'up')}
-                        title="Move Up in Queue"
-                      >
-                        ▲
-                      </button>
-                      <button
-                        className="btn-reorder"
-                        disabled={idx === waitingList.length - 1}
-                        onClick={() => reorderQueue(activeServiceId, ticket.id, 'down')}
-                        title="Move Down in Queue"
-                      >
-                        ▼
-                      </button>
+                      <div className="reorder-actions">
+                        <button
+                          type="button"
+                          className="btn-reorder"
+                          disabled={isMutating || idx === 0}
+                          onClick={() => handleReorder(ticket.id, 'up')}
+                          title="Move Up in Queue"
+                          aria-label={`Move ticket ${ticket.id} up in queue`}
+                        >
+                          ▲
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-reorder"
+                          disabled={isMutating || idx === waitingList.length - 1}
+                          onClick={() => handleReorder(ticket.id, 'down')}
+                          title="Move Down in Queue"
+                          aria-label={`Move ticket ${ticket.id} down in queue`}
+                        >
+                          ▼
+                        </button>
+                      </div>
                     </td>
 
                     {/* Opens the remove modal for this ticket */}
                     <td className="actions-cell">
                       <button
+                        type="button"
                         className="btn-remove-user"
-                        onClick={() => setRemoveTicketId(ticket.id)}
+                        disabled={isMutating}
+                        onClick={() => {
+                          setRemoveReason(DEFAULT_REMOVE_REASON)
+                          setRemoveTicketId(ticket.id)
+                        }}
                       >
                         Remove
                       </button>
@@ -286,17 +341,28 @@ export const QueueManagement: React.FC = () => {
           Only rendered while a ticket is selected for removal
           ==================================================================== */}
       {removeTicketId && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3>Remove Student from Queue</h3>
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeRemoveModal()
+          }}
+        >
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-modal-title"
+          >
+            <h3 id="remove-modal-title">Remove Student from Queue</h3>
             <p>Select a removal reason for ticket <strong>#{removeTicketId}</strong>:</p>
 
             <form onSubmit={handleRemoveSubmit}>
 
               {/* Reason dropdown (option values are what get passed to removeUserFromQueue) */}
               <div className="form-group">
-                <label>Removal Reason</label>
+                <label htmlFor="remove-reason-select">Removal Reason</label>
                 <select
+                  id="remove-reason-select"
                   value={removeReason}
                   onChange={(e) => setRemoveReason(e.target.value)}
                 >
@@ -309,13 +375,14 @@ export const QueueManagement: React.FC = () => {
 
               {/* Confirm submits the form; Cancel just closes the modal */}
               <div className="modal-actions">
-                <button type="submit" className="btn-modal-confirm">
-                  Confirm Removal
+                <button type="submit" className="btn-modal-confirm" disabled={isMutating}>
+                  {isMutating ? 'Removing...' : 'Confirm Removal'}
                 </button>
                 <button
                   type="button"
                   className="btn-modal-cancel"
-                  onClick={() => setRemoveTicketId(null)}
+                  disabled={isMutating}
+                  onClick={closeRemoveModal}
                 >
                   Cancel
                 </button>

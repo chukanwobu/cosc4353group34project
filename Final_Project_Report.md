@@ -17,7 +17,7 @@ QueueSmart is a complete, end-to-end campus queue management platform that integ
 | **A2 — UI / UX & Front-End** | Auth, User Dashboard, Join Queue, Status Tracker, History, Admin Oversight | React 19 + TypeScript + Vite SPA enhanced with live **Smart Queue Advisor** (`JoinQueue.tsx`, `UserDashboard.tsx`) and Admin **Reports & Exports** (`/admin/reports`, `Reports.tsx`). |
 | **A3 — Back-End REST APIs** | Input validations, REST endpoints, unit test suite | Express 4 TypeScript routers (`/api/auth`, `/api/services`, `/api/queue`, `/api/history`, `/api/notifications`) plus new `/api/reports`, `/api/smart`, and `requireAdmin` RBAC middleware. |
 | **A4 — Data Design & Persistence** | Real DB replacing in-memory mocks, password encryption | SQLite RDBMS (`PRAGMA foreign_keys = ON`, WAL mode) with 6 tables (`UserCredentials`, `UserProfile`, `Service`, `Queue`, `QueueEntry`, `NotificationHistory`), `bcryptjs` hashing, `CHECK`/`UNIQUE` constraints, and atomic transactions. |
-| **Final Project** | Reporting module, Smart/AI feature, End-to-End integration & Demo | Full React-to-SQLite hydration (`QueueContext.tsx`), PDFKit & CSV reporting exports, priority + historical wait prediction & alternative service recommender, and 138 passing automated tests (`89.16%` backend coverage). |
+| **Final Project** | Reporting module, Smart/AI feature, End-to-End integration & Demo | Full React-to-SQLite hydration (`QueueContext.tsx`), PDFKit & CSV reporting exports, priority + historical wait prediction & alternative service recommender, and 144 passing automated tests (`88.35%` backend coverage). |
 
 ---
 
@@ -28,7 +28,7 @@ QueueSmart is a complete, end-to-end campus queue management platform that integ
 ### Repository Contents & Setup Verification
 - **Front-End Client (`/src`):** Full React + TypeScript integration fetching and persisting live state via REST APIs and `localStorage` session persistence.
 - **Back-End & SQLite Database (`/server/src`):** Express routers, SQLite schema/seed initialization (`database.ts`), repositories (`serviceRepository.ts`, `queueRepository.ts`, `notificationRepository.ts`), RBAC middleware (`adminAuth.ts`), reporting engine (`reportService.ts`), and smart wait predictor (`smartService.ts`).
-- **Automated Tests (`/server/tests`):** 7 Vitest + Supertest test suites (`138 / 138` tests passing, **`89.16%`** backend statement coverage).
+- **Automated Tests (`/server/tests`):** 7 Vitest + Supertest test suites (`144 / 144` tests passing, **`88.35%`** backend statement coverage).
 - **Unified Startup (`README.md` & `scripts/dev-all.mjs`):**
   ```bash
   # Install root & backend dependencies
@@ -137,29 +137,29 @@ Average Estimated Wait: 15.8 min  |  Completion Rate: 86%  |  Priority Mix (H/M/
 
 ## 4. Code Coverage Report (2 points)
 
-**Scope Note:** The **`89.16%`** Vitest + V8 coverage report below covers **all backend & database source files (`/server/src`)**. The React/TypeScript frontend (`/src`) is verified separately via `npm run lint` (`0` errors), `tsc -b && vite build` (`0` errors), and end-to-end live integration testing.
+**Scope Note:** The **`88.35%`** Vitest + V8 coverage report below covers **all backend & database source files (`/server/src`)**. The React/TypeScript frontend (`/src`) is verified separately via `npm run lint` (`0` errors), `tsc -b && vite build` (`0` errors), and end-to-end live integration testing.
 
 ```text
  ✓ tests/auth.test.ts (22)
  ✓ tests/queueRepository.test.ts (47)
- ✓ tests/queueRoutes.test.ts (33)
+ ✓ tests/queueRoutes.test.ts (36)
  ✓ tests/services_queue.test.ts (16)
- ✓ tests/reports.test.ts (10)
- ✓ tests/smart.test.ts (5)
+ ✓ tests/reports.test.ts (12)
+ ✓ tests/smart.test.ts (6)
  ✓ tests/history_notif.test.ts (5)
 
  Test Files  7 passed (7)
-      Tests  138 passed (138)
+      Tests  144 passed (144)
 ```
 
 | Category | Statement Coverage | Branch Coverage | Function Coverage | Line Coverage | Target Benchmark |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **All Backend & DB Files (`server/src`)** | **89.16%** | **78.85%** | **94.20%** | **89.16%** | **≥ 70%–80% (PASSED)** |
-| `src/db/` (SQLite & Repositories) | **91.21%** | **83.89%** | **94.87%** | **91.21%** | DB Layer & Repos |
-| `src/services/` (Auth, Reports, Smart) | **90.87%** | **80.22%** | **93.33%** | **90.87%** | Business & Smart Logic |
-| `src/middleware/adminAuth.ts` | **97.29%** | **83.33%** | **100.00%** | **97.29%** | Admin RBAC Guard |
-| `src/routes/` (All REST Routers) | **83.88%** | **73.41%** | **75.00%** | **83.88%** | API Endpoints |
-| `src/controllers/authController.ts` | **81.01%** | **64.28%** | **100.00%** | **81.01%** | Auth HTTP Handlers |
+| **All Backend & DB Files (`server/src`)** | **88.35%** | **79.53%** | **94.59%** | **88.35%** | **≥ 70%–80% (PASSED)** |
+| `src/db/` (SQLite & Repositories) | **89.70%** | **82.35%** | **95.00%** | **89.70%** | DB Layer & Repos |
+| `src/services/` (Auth, Reports, Smart) | **92.12%** | **81.46%** | **94.44%** | **92.12%** | Business & Smart Logic |
+| `src/middleware/adminAuth.ts` | **86.36%** | **92.30%** | **100.00%** | **86.36%** | Admin RBAC Guard |
+| `src/routes/` (All REST Routers) | **84.06%** | **75.14%** | **80.00%** | **84.06%** | API Endpoints |
+| `src/controllers/authController.ts` | **74.19%** | **61.11%** | **100.00%** | **74.19%** | Auth HTTP Handlers |
 
 ---
 
@@ -167,8 +167,8 @@ Average Estimated Wait: 15.8 min  |  Completion Rate: 86%  |  Priority Mix (H/M/
 
 | Group Member Name | What is your contribution? | Discussion Notes |
 | :--- | :--- | :--- |
-| **Samuel Sabu** | Implemented persistent SQLite authentication (`UserCredentials`, `UserProfile`, `bcryptjs` hashing), server-side Admin RBAC guard (`requireAdmin`), the **Smart Wait-Time Predictor & Alternative Service Recommender** (`smartService.ts`, `/api/smart`, Smart Queue Advisor UI), end-to-end `QueueContext.tsx` hydration & `dev:all` launcher, and Final Project integration & report compilation (`auth.test.ts`, `smart.test.ts`, `reports.test.ts`). | Led end-to-end integration of all A1–A4 modules onto `main`, coordinated Admin RBAC enforcement across reporting endpoints, and verified `89.16%` backend test coverage. |
-| **Jordan** | Engineered the SQLite persistence layer for `Queue` and `QueueEntry` (`queueRepository.ts`, developed on `jordan-queue-db` and integrated into `main`), priority + FIFO SQL ranking, atomic queue transactions (`joinQueue`, `leaveQueue`, `serveNext`, `reorderTicket`), and `queueRepository.test.ts` + `queueRoutes.test.ts` (`80` tests). | Coordinated sequential ticket IDs (`TICK-xxx`), in-progress counter state transitions, priority-based wait recalculations, and live queue demo flow. |
+| **Samuel Sabu** | Implemented persistent SQLite authentication (`UserCredentials`, `UserProfile`, `bcryptjs` hashing), server-side Admin RBAC guard (`requireAdmin`), the **Smart Wait-Time Predictor & Alternative Service Recommender** (`smartService.ts`, `/api/smart`, Smart Queue Advisor UI), end-to-end `QueueContext.tsx` hydration & `dev:all` launcher, and Final Project integration & report compilation (`auth.test.ts`, `smart.test.ts`, `reports.test.ts`). | Led end-to-end integration of all A1–A4 modules onto `main`, coordinated Admin RBAC enforcement across reporting endpoints, and verified `88.35%` backend test coverage. |
+| **Jordan** | Engineered the SQLite persistence layer for `Queue` and `QueueEntry` (`queueRepository.ts`, developed on `jordan-queue-db` and integrated into `main`), priority + FIFO SQL ranking, atomic queue transactions (`joinQueue`, `leaveQueue`, `serveNext`, `reorderTicket`), and `queueRepository.test.ts` + `queueRoutes.test.ts` (`83` tests). | Coordinated sequential ticket IDs (`TICK-xxx`), in-progress counter state transitions, priority-based wait recalculations, and live queue demo flow. |
 | **Chuka Nwobu** | Built Admin Overview & Service Management UI (`AdminDashboard.tsx`, `ServiceManagement.tsx`), SQLite CRUD persistence (`serviceRepository.ts`, `serviceRoutes.ts` with 100-char name constraint and open/closed queue sync), and co-designed the Administrator Reporting workflows (CSV/PDF metrics & filtering). | Coordinated open/closed queue status synchronization between `Service` and `Queue` tables and Admin dashboard/reporting demo walkthrough. |
 | **Luis** | Built Admin Queue Management UI (`QueueManagement.tsx`), in-app `Notification` component, central SQLite schema & test-isolation updates (`database.ts`), and history/notification endpoints (`/api/history`, `/api/notifications`, `"Almost ready!"` alerts). | Coordinated transactional test resets, realistic multi-service seed records, and user history/notification verification during live demo. |
 

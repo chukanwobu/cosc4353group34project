@@ -9,6 +9,7 @@ import {
   deleteService
 } from '../db/serviceRepository'
 import { createNotification } from '../db/notificationRepository'
+import { listQueueForService, recalculateQueuePositions } from '../db/queueRepository'
 import { CreateServiceDTO } from '../types/service'
 
 const router = Router()
@@ -118,11 +119,13 @@ router.patch('/:id/toggle', (req: Request, res: Response) => {
         WHERE service_id = ?
       `).run(newStatus, serviceId)
 
+      const queueId = `q-${serviceId}`
+      const wanted = newStatus ? 'open' : 'closed'
       db.prepare(`
-        UPDATE Queue
-        SET status = ?
-        WHERE service_id = ?
-      `).run(newStatus ? 'open' : 'closed', serviceId)
+        INSERT INTO Queue (queue_id, service_id, status)
+        VALUES (?, ?, ?)
+        ON CONFLICT(queue_id) DO UPDATE SET status = excluded.status
+      `).run(queueId, serviceId, wanted)
     })
 
     toggleTransaction()
@@ -134,6 +137,21 @@ router.patch('/:id/toggle', (req: Request, res: Response) => {
       message: `Service "${service.name}" queue is now ${newStatus ? 'OPEN' : 'CLOSED'}.`,
       type: newStatus ? 'success' : 'warning'
     })
+
+    if (!newStatus) {
+      const stranded = listQueueForService(serviceId)
+      for (const ticket of stranded) {
+        if (ticket.userId) {
+          createNotification({
+            userId: ticket.userId,
+            ticketId: ticket.id,
+            serviceName: service.name,
+            message: `Notice: "${service.name}" was closed while ticket #${ticket.id} was active.`,
+            type: 'warning'
+          })
+        }
+      }
+    }
 
     res.status(200).json({
       success: true,
@@ -209,6 +227,9 @@ try {
     priority
   })
 
+  // Recalculate estimated waits on any active tickets if duration/priority changed
+  recalculateQueuePositions(serviceId)
+
   res.status(200).json({
     success: true,
     message: 'Service successfully updated.',
@@ -250,7 +271,18 @@ router.delete('/:id', (req: Request, res: Response) => {
   }
 
   try {
+    const affectedTickets = listQueueForService(serviceId)
     deleteService(serviceId)
+
+    for (const ticket of affectedTickets) {
+      createNotification({
+        userId: ticket.userId,
+        ticketId: ticket.id,
+        serviceName: service.name,
+        message: `Service "${service.name}" was removed by Admin; ticket #${ticket.id} was cancelled.`,
+        type: 'alert'
+      })
+    }
 
     res.status(200).json({
       success: true,

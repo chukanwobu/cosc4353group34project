@@ -263,8 +263,13 @@
   font-size: 0.9rem;
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background-color: #ecfdf5;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 }
 
@@ -359,7 +364,11 @@
 
 /* Container for the move up / move down buttons */
 .reorder-cell {
-  display: flex;
+  white-space: nowrap;
+}
+
+.reorder-actions {
+  display: inline-flex;
   gap: 0.35rem;
 }
 
@@ -406,8 +415,134 @@
   cursor: pointer;
 
   /* Fills solid red on hover for emphasis */
-  &:hover {
+  &:hover:not(:disabled) {
     background-color: #dc2626;
     color: white;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.queue-management .back-button {
+  display: inline-block;
+  text-decoration: none;
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    background-color: #e2e8f0;
+  }
+}
+
+/* ==========================================================================
+   7. REMOVE USER MODAL & RESPONSIVE
+   ========================================================================== */
+.queue-management .modal-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1200;
+}
+
+.queue-management .modal-content {
+  width: 100%;
+  max-width: 460px;
+  background-color: #ffffff;
+  color: #0f172a;
+  border-radius: 14px;
+  padding: 1.5rem;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+
+  h3 {
+    margin: 0 0 0.5rem 0;
+    font-size: 1.2rem;
+  }
+
+  p {
+    margin: 0 0 1.25rem 0;
+    color: #475569;
+    font-size: 0.92rem;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-bottom: 1.25rem;
+
+    label {
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #334155;
+    }
+
+    select {
+      padding: 0.65rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.92rem;
+      color: #0f172a;
+      background-color: #ffffff;
+    }
+  }
+}
+
+.queue-management .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.queue-management .btn-modal-confirm {
+  background-color: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.6rem 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: #b91c1c;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.queue-management .btn-modal-cancel {
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.6rem 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: #e2e8f0;
+  }
+}
+
+@media (max-width: 768px) {
+  .queue-management-header,
+  .control-card-header,
+  .currently-serving-banner {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

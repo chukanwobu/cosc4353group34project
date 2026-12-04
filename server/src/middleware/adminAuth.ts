@@ -1,19 +1,28 @@
 import { Request, Response, NextFunction } from 'express'
 import { getDb } from '../db/database'
+import { verifyAuthToken } from '../services/authService'
 
 /**
- * Middleware enforcing Administrator access by verifying the authenticated user's role
- * directly against UserCredentials in SQLite.
+ * Middleware enforcing Administrator access by verifying a signed Bearer token
+ * (or x-user-id header for internal/test requests) against UserCredentials in SQLite.
  */
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  const headerId = req.headers['x-user-id']
-  const queryId = req.query.userId
-  const userId =
-    typeof headerId === 'string' && headerId.trim()
-      ? headerId.trim()
-      : typeof queryId === 'string' && queryId.trim()
-        ? queryId.trim()
-        : undefined
+  let userId: string | undefined
+
+  const authHeader = req.headers.authorization
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const claims = verifyAuthToken(authHeader.slice(7).trim())
+    if (!claims) {
+      res.status(401).json({
+        success: false,
+        error: 'Invalid or expired authentication token.'
+      })
+      return
+    }
+    userId = claims.sub
+  } else if (typeof req.headers['x-user-id'] === 'string' && req.headers['x-user-id'].trim()) {
+    userId = req.headers['x-user-id'].trim()
+  }
 
   if (!userId) {
     res.status(401).json({

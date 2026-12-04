@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueue } from '../../context/QueueContext'
 import './QueueStatus.css'
@@ -8,14 +8,25 @@ export const QueueStatus: React.FC = () => {
   const { tickets, currentUser, leaveQueue, advanceQueueState } = useQueue()
 
   const [showLeaveModal, setShowLeaveModal] = useState(false)
+  const [isLeaving, setIsLeaving] = useState(false)
 
-  // Find logged-in user's active ticket strictly (no cross-user fallback)
+  useEffect(() => {
+    if (!showLeaveModal) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isLeaving) {
+        setShowLeaveModal(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showLeaveModal, isLeaving])
+
+  // Find logged-in user's active ticket strictly (no cross-user name collision fallback)
   const userTicket = currentUser
     ? tickets.find(
         (t) =>
           (t.userId && t.userId === currentUser.id) ||
-          (currentUser.studentId && t.studentId === currentUser.studentId) ||
-          t.userName === currentUser.name
+          (!t.userId && Boolean(currentUser.studentId) && t.studentId === currentUser.studentId)
       )
     : undefined
 
@@ -26,7 +37,7 @@ export const QueueStatus: React.FC = () => {
           <div className="empty-icon">📍</div>
           <h2>No Active Queue Reservation</h2>
           <p>You are not currently waiting in any campus queue line.</p>
-          <button className="btn-primary" onClick={() => navigate('/join-queue')}>
+          <button type="button" className="btn-primary" onClick={() => navigate('/join-queue')}>
             Browse Services & Join Queue
           </button>
         </div>
@@ -38,17 +49,41 @@ export const QueueStatus: React.FC = () => {
     { label: 'Ticket Issued', status: 'completed' },
     {
       label: 'Waiting in Line',
-      status: userTicket.status === 'waiting' || userTicket.status === 'in_progress' ? 'active' : 'pending',
+      status:
+        userTicket.status === 'in_progress' || userTicket.position <= 2
+          ? 'completed'
+          : userTicket.status === 'waiting'
+            ? 'active'
+            : 'pending',
     },
     {
       label: 'Next in Line',
-      status: userTicket.position <= 2 && userTicket.status === 'waiting' ? 'active' : userTicket.status === 'in_progress' ? 'completed' : 'pending',
+      status:
+        userTicket.status === 'in_progress'
+          ? 'completed'
+          : userTicket.position <= 2 && userTicket.status === 'waiting'
+            ? 'active'
+            : 'pending',
     },
     {
       label: 'Being Served',
       status: userTicket.status === 'in_progress' ? 'active' : 'pending',
     },
   ]
+
+  const handleConfirmLeave = async () => {
+    if (isLeaving) return
+    setIsLeaving(true)
+    try {
+      const left = await leaveQueue(userTicket.id)
+      if (left) {
+        setShowLeaveModal(false)
+        navigate('/dashboard')
+      }
+    } finally {
+      setIsLeaving(false)
+    }
+  }
 
   return (
     <div className="queue-status-container">
@@ -57,7 +92,11 @@ export const QueueStatus: React.FC = () => {
           <h1>Live Queue Tracker</h1>
           <p>Real-time updates on your position and estimated wait time.</p>
         </div>
-        <button className="demo-advance-btn" onClick={advanceQueueState}>
+        <button
+          type="button"
+          className="demo-advance-btn"
+          onClick={() => void advanceQueueState(userTicket.serviceId)}
+        >
           ⚡ Demo: Advance Queue Position
         </button>
       </header>
@@ -161,25 +200,35 @@ export const QueueStatus: React.FC = () => {
 
       {/* Leave Confirmation Modal */}
       {showLeaveModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <h3>Confirm Leaving Queue</h3>
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isLeaving) setShowLeaveModal(false)
+          }}
+        >
+          <div
+            className="modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-modal-title"
+          >
+            <h3 id="leave-modal-title">Confirm Leaving Queue</h3>
             <p>
               Are you sure you want to cancel ticket <strong>#{userTicket.id}</strong>? You will lose your position (#{userTicket.position}) in line.
             </p>
             <div className="modal-actions">
               <button
+                type="button"
                 className="btn-modal-confirm"
-                onClick={() => {
-                  leaveQueue(userTicket.id)
-                  setShowLeaveModal(false)
-                  navigate('/dashboard')
-                }}
+                disabled={isLeaving}
+                onClick={() => void handleConfirmLeave()}
               >
-                Yes, Leave Line
+                {isLeaving ? 'Leaving...' : 'Yes, Leave Line'}
               </button>
               <button
+                type="button"
                 className="btn-modal-cancel"
+                disabled={isLeaving}
                 onClick={() => setShowLeaveModal(false)}
               >
                 No, Keep My Spot

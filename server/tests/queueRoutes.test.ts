@@ -55,8 +55,10 @@ describe('POST /join validation', () => {
     expect(res.body.details.userName).toBeDefined()
     expect(res.body.details.studentId).toBeDefined()
   })
-  it('rejects a non-numeric service ID', async () => {
+  it('rejects a non-numeric or boolean service ID', async () => {
     expect((await join({ ...base, serviceId: 'abc' })).status).toBe(400)
+    expect((await join({ ...base, serviceId: true })).status).toBe(400)
+    expect((await join({ ...base, serviceId: '   ' })).status).toBe(400)
   })
   it('rejects an invalid priority', async () => {
     const res = await join({ ...base, priority: 'urgent' })
@@ -256,5 +258,50 @@ describe('SQLite service integration & admin queue controls', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.data.status).toBe('cancelled')
+  })
+
+  it('returns 409 Conflict when a signed-in user tries to join the same queue twice (waiting or in_progress)', async () => {
+    // usr-1 already has TICK-101 in_progress in Service 1
+    const dupInProgress = await join({ ...base, serviceId: 1, userId: 'usr-1' })
+    expect(dupInProgress.status).toBe(409)
+    expect(dupInProgress.body.error).toMatch(/already have an active ticket/i)
+
+    // Join Service 2 once, then attempt duplicate join while waiting
+    const first = await join({ ...base, serviceId: 2, userId: 'usr-1' })
+    expect(first.status).toBe(201)
+    const dupWaiting = await join({ ...base, serviceId: 2, userId: 'usr-1' })
+    expect(dupWaiting.status).toBe(409)
+  })
+
+  it('allows higher-priority newcomers to jump ahead of lower-priority tickets even after admin reorder', async () => {
+    const low1 = await join({ ...base, serviceId: 2, studentId: 'L1', priority: 'low' })
+    const low2 = await join({ ...base, serviceId: 2, studentId: 'L2', priority: 'low' })
+    await request(app)
+      .post('/api/queue/reorder')
+      .send({ ticketId: low2.body.data.id, direction: 'up' })
+
+    const highNew = await join({ ...base, serviceId: 2, studentId: 'H1', priority: 'high' })
+    expect(highNew.body.data.position).toBe(1)
+    const order = await queueOf(2)
+    expect(order.map((t: { id: string }) => t.id)).toEqual([
+      highNew.body.data.id,
+      low2.body.data.id,
+      low1.body.data.id
+    ])
+  })
+
+  it('recalculates active ticket wait times when admin updates service duration', async () => {
+    // TICK-102 is waiting at position 2 in Service 1 (initially 15 min -> 15 min wait)
+    const updateRes = await request(app)
+      .put('/api/services/1')
+      .send({
+        name: 'Academic Advising',
+        description: 'Degree planning',
+        duration: 30,
+        priority: 'high'
+      })
+    expect(updateRes.status).toBe(200)
+    const ticketRes = await ticketOf('TICK-102')
+    expect(ticketRes.estimatedWait).toBe(30)
   })
 })

@@ -29,7 +29,14 @@
 
 .admin-actions-top {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
+
+  a {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 .overview-cards {
@@ -77,6 +84,8 @@
 }
 
 .btn-link {
+  display: inline-block;
+  text-decoration: none;
   background: none;
   border: none;
   color: #2563eb;
@@ -186,6 +195,10 @@
 }
 
 .btn-manage-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   background-color: #e2e8f0;
   color: #1e293b;
   border: none;
@@ -201,6 +214,12 @@
 }
 
 @media (max-width: 800px) {
+  .admin-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
   .overview-cards,
   .services-list {
     grid-template-columns: 1fr;

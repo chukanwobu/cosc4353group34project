@@ -13,8 +13,8 @@ export const History: React.FC = () => {
           <h1>Queue Visit History</h1>
           <p>Review your past queue check-ins, service completions, and cancellations.</p>
         </div>
-        <Link to="/join-queue">
-          <button className="btn-primary">Join New Queue</button>
+        <Link to="/join-queue" className="btn-primary">
+          Join New Queue
         </Link>
       </header>
 
@@ -24,7 +24,8 @@ export const History: React.FC = () => {
         </div>
       ) : (
         <div className="history-card">
-          <table className="history-table">
+          <div className="history-table-scroll">
+            <table className="history-table">
             <thead>
               <tr>
                 <th>Ticket ID</th>
@@ -51,7 +52,8 @@ export const History: React.FC = () => {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
     </div>

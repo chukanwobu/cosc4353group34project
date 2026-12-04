@@ -1,4 +1,4 @@
-import express from 'express'
+import express, { Request, Response, NextFunction } from 'express'
 import cors from 'cors'
 import authRoutes from './routes/authRoutes'
 import serviceRoutes from './routes/serviceRoutes'
@@ -27,5 +27,16 @@ app.use('/api/history', historyRoutes)    // Luis: History Tracking
 app.use('/api/notifications', notifRoutes)// Luis: Notification Trigger Module
 app.use('/api/reports', reportRoutes)     // Final Project: Admin Reporting Module (PDF/CSV)
 app.use('/api/smart', smartRoutes)        // Final Project: Smart Wait Predictor & Service Recommender
+
+// Global JSON error handler (malformed JSON bodies & unexpected errors)
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  void _next
+  if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+    res.status(400).json({ success: false, error: 'Invalid JSON request body.' })
+    return
+  }
+  const message = err instanceof Error ? err.message : 'Internal server error.'
+  res.status(500).json({ success: false, error: message })
+})
 
 export default app

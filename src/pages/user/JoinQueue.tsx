@@ -34,17 +34,23 @@ export const JoinQueue: React.FC = () => {
   const preselectedServiceId = Number(searchParams.get('service')) || (services[0] ? services[0].id : 1)
 
   const [selectedServiceId, setSelectedServiceId] = useState<number>(preselectedServiceId)
-  const [userName, setUserName] = useState(currentUser?.name || '')
-  const [studentId, setStudentId] = useState(currentUser?.studentId || '')
+  const [customUserName, setCustomUserName] = useState<string | null>(null)
+  const [customStudentId, setCustomStudentId] = useState<string | null>(null)
   const [priorityOverride, setPriorityOverride] = useState<Priority | null>(null)
   const [notes, setNotes] = useState('')
   const [errors, setErrors] = useState<{ userName?: string; studentId?: string; notes?: string }>({})
   const [smartInsights, setSmartInsights] = useState<SmartInsights | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  const userName = customUserName !== null ? customUserName : (currentUser?.name || '')
+  const studentId = customStudentId !== null ? customStudentId : (currentUser?.studentId || '')
   const selectedService = services.find((s) => s.id === selectedServiceId) || services[0]
   const activeServiceId = selectedService ? selectedService.id : selectedServiceId
   const priority: Priority = priorityOverride ?? selectedService?.priority ?? 'medium'
+
+  const MAX_NAME_LEN = 100
+  const MAX_STUDENT_ID_LEN = 20
+  const MAX_NOTES_LEN = 200
 
   const handleSelectService = (id: number) => {
     setSelectedServiceId(id)
@@ -78,8 +84,6 @@ export const JoinQueue: React.FC = () => {
   const currentQueueLength = serviceQueue.length
   const estimatedWaitTime = currentQueueLength * (selectedService ? selectedService.duration : 15)
 
-  const MAX_NOTES_LEN = 200
-
   const handleNotesChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value
     if (val.length <= MAX_NOTES_LEN) {
@@ -93,7 +97,9 @@ export const JoinQueue: React.FC = () => {
 
     const newErrors: typeof errors = {}
     if (!userName.trim()) newErrors.userName = 'Please enter your full name.'
+    else if (userName.trim().length > MAX_NAME_LEN) newErrors.userName = `Full name cannot exceed ${MAX_NAME_LEN} characters.`
     if (!studentId.trim()) newErrors.studentId = 'Please enter your Student ID.'
+    else if (studentId.trim().length > MAX_STUDENT_ID_LEN) newErrors.studentId = `Student ID cannot exceed ${MAX_STUDENT_ID_LEN} characters.`
     if (!notes.trim()) newErrors.notes = 'Please provide a brief reason for your visit.'
     else if (notes.length > MAX_NOTES_LEN) newErrors.notes = `Notes cannot exceed ${MAX_NOTES_LEN} characters.`
 
@@ -155,6 +161,7 @@ export const JoinQueue: React.FC = () => {
                     <input
                       type="radio"
                       name="serviceSelect"
+                      aria-label={`Select ${service.name}`}
                       checked={isSelected}
                       onChange={() => handleSelectService(service.id)}
                     />
@@ -244,9 +251,10 @@ export const JoinQueue: React.FC = () => {
                 <input
                   id="userName"
                   type="text"
+                  maxLength={MAX_NAME_LEN}
                   value={userName}
                   onChange={(e) => {
-                    setUserName(e.target.value)
+                    setCustomUserName(e.target.value)
                     if (errors.userName) setErrors((prev) => ({ ...prev, userName: undefined }))
                   }}
                   className={errors.userName ? 'input-error' : ''}
@@ -259,9 +267,10 @@ export const JoinQueue: React.FC = () => {
                 <input
                   id="studentId"
                   type="text"
+                  maxLength={MAX_STUDENT_ID_LEN}
                   value={studentId}
                   onChange={(e) => {
-                    setStudentId(e.target.value)
+                    setCustomStudentId(e.target.value)
                     if (errors.studentId) setErrors((prev) => ({ ...prev, studentId: undefined }))
                   }}
                   className={errors.studentId ? 'input-error' : ''}

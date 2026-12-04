@@ -75,24 +75,39 @@ export class ReportValidationError extends Error {
   }
 }
 
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const utc = new Date(Date.UTC(y, m - 1, d))
+  return (
+    utc.getUTCFullYear() === y &&
+    utc.getUTCMonth() === m - 1 &&
+    utc.getUTCDate() === d
+  )
+}
+
 function buildWhereClause(filter: ReportFilter): { sql: string; params: unknown[] } {
   const clauses: string[] = []
   const params: unknown[] = []
 
   if (filter.startDate) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(filter.startDate)) {
-      throw new ReportValidationError('startDate must be formatted as YYYY-MM-DD.')
+    if (!isValidCalendarDate(filter.startDate)) {
+      throw new ReportValidationError('startDate must be a valid YYYY-MM-DD calendar date.')
     }
     clauses.push('date(e.join_time) >= date(?)')
     params.push(filter.startDate)
   }
 
   if (filter.endDate) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(filter.endDate)) {
-      throw new ReportValidationError('endDate must be formatted as YYYY-MM-DD.')
+    if (!isValidCalendarDate(filter.endDate)) {
+      throw new ReportValidationError('endDate must be a valid YYYY-MM-DD calendar date.')
     }
     clauses.push('date(e.join_time) <= date(?)')
     params.push(filter.endDate)
+  }
+
+  if (filter.startDate && filter.endDate && filter.startDate > filter.endDate) {
+    throw new ReportValidationError('startDate cannot be later than endDate.')
   }
 
   if (filter.serviceId !== undefined) {
@@ -104,7 +119,8 @@ function buildWhereClause(filter: ReportFilter): { sql: string; params: unknown[
   }
 
   if (filter.status) {
-    const mapped = STATUS_MAP[filter.status.toLowerCase()]
+    const statusKey = filter.status.toLowerCase()
+    const mapped = Object.hasOwn(STATUS_MAP, statusKey) ? STATUS_MAP[statusKey] : undefined
     if (!mapped) {
       throw new ReportValidationError('status must be one of: waiting, in_progress, served, canceled.')
     }
@@ -237,7 +253,11 @@ export function generateReportData(filter: ReportFilter = {}, db: Db = getDb()):
 }
 
 function escapeCsvCell(value: unknown): string {
-  const str = String(value ?? '')
+  let str = String(value ?? '')
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`
   }

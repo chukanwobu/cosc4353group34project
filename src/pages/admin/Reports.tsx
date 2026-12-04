@@ -55,35 +55,45 @@ interface ReportResponseData {
 
 export const Reports: React.FC = () => {
   const navigate = useNavigate()
-  const { services, currentUser, addNotification } = useQueue()
+  const { services, currentUser, authToken, addNotification } = useQueue()
 
   const [serviceId, setServiceId] = useState<string>('')
   const [status, setStatus] = useState<string>('all')
   const [startDate, setStartDate] = useState<string>('')
   const [endDate, setEndDate] = useState<string>('')
   const [report, setReport] = useState<ReportResponseData | null>(null)
-  const [loading, setLoading] = useState<boolean>(true)
+  const [loadedKey, setLoadedKey] = useState<string>('')
   const [error, setError] = useState<string>('')
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null)
 
-  const buildQueryParams = useCallback(() => {
+  const queryString = useCallback(() => {
     const params = new URLSearchParams()
     if (serviceId) params.set('serviceId', serviceId)
     if (status && status !== 'all') params.set('status', status)
     if (startDate) params.set('startDate', startDate)
     if (endDate) params.set('endDate', endDate)
     return params.toString()
-  }, [serviceId, status, startDate, endDate])
+  }, [serviceId, status, startDate, endDate])()
+
+  const requestKey = `${currentUser?.id || ''}|${authToken || ''}|${queryString}`
+  const loading = loadedKey !== requestKey
+
+  const buildAuthHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = {
+      'x-user-id': currentUser?.id || '',
+    }
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`
+    }
+    return headers
+  }, [currentUser?.id, authToken])
 
   useEffect(() => {
     let active = true
     const loadReport = async () => {
-      const qs = buildQueryParams()
       try {
-        const res = await fetch(`/api/reports/summary${qs ? `?${qs}` : ''}`, {
-          headers: {
-            'x-user-id': currentUser?.id || '',
-          },
+        const res = await fetch(`/api/reports/summary${queryString ? `?${queryString}` : ''}`, {
+          headers: buildAuthHeaders(),
         })
         const json = await res.json()
         if (!active) return
@@ -99,23 +109,20 @@ export const Reports: React.FC = () => {
         setError('Unable to reach backend reporting API.')
         setReport(null)
       } finally {
-        if (active) setLoading(false)
+        if (active) setLoadedKey(requestKey)
       }
     }
     void loadReport()
     return () => {
       active = false
     }
-  }, [buildQueryParams, currentUser?.id])
+  }, [queryString, requestKey, buildAuthHeaders])
 
   const handleExport = async (format: 'csv' | 'pdf') => {
     setExporting(format)
     try {
-      const qs = buildQueryParams()
-      const res = await fetch(`/api/reports/export?format=${format}${qs ? `&${qs}` : ''}`, {
-        headers: {
-          'x-user-id': currentUser?.id || '',
-        },
+      const res = await fetch(`/api/reports/export?format=${format}${queryString ? `&${queryString}` : ''}`, {
+        headers: buildAuthHeaders(),
       })
 
       if (!res.ok) {
@@ -158,21 +165,23 @@ export const Reports: React.FC = () => {
 
         <div className="reports-header-actions">
           <button
+            type="button"
             className="btn-export btn-export-csv"
-            disabled={!report || exporting !== null}
+            disabled={!report || loading || exporting !== null}
             onClick={() => handleExport('csv')}
           >
             {exporting === 'csv' ? 'Exporting...' : '📄 Export CSV'}
           </button>
           <button
+            type="button"
             className="btn-export btn-export-pdf"
-            disabled={!report || exporting !== null}
+            disabled={!report || loading || exporting !== null}
             onClick={() => handleExport('pdf')}
           >
             {exporting === 'pdf' ? 'Generating PDF...' : '📑 Export PDF'}
           </button>
-          <Link to="/admin">
-            <button className="btn-back-admin">← Back to Overview</button>
+          <Link to="/admin" className="btn-back-admin">
+            ← Back to Overview
           </Link>
         </div>
       </div>

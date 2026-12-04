@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 export type Priority = 'low' | 'medium' | 'high'
 
@@ -45,6 +45,12 @@ export interface AuthUser {
   studentId?: string
 }
 
+export interface ApiMutationResult {
+  success: boolean
+  error?: string
+  details?: Record<string, string>
+}
+
 interface QueueContextType {
   services: Service[]
   tickets: Ticket[]
@@ -54,14 +60,16 @@ interface QueueContextType {
   currentRole: UserRole
   setCurrentRole: (role: UserRole) => void
   currentUser: AuthUser | null
-  setCurrentUser: (user: AuthUser | null) => void
+  authToken: string | null
+  setCurrentUser: (user: AuthUser | null, token?: string | null) => void
+  logout: () => void
   addNotification: (message: string, type?: NotificationItem['type']) => void
   removeNotification: (id: string) => void
   refreshData: () => Promise<void>
   toggleServiceStatus: (id: number) => Promise<void>
-  addService: (service: Omit<Service, 'id' | 'isOpen'>) => Promise<void>
-  updateService: (id: number, service: Omit<Service, 'id' | 'isOpen'>) => Promise<void>
-  deleteService: (id: number) => Promise<void>
+  addService: (service: Omit<Service, 'id' | 'isOpen'>) => Promise<ApiMutationResult>
+  updateService: (id: number, service: Omit<Service, 'id' | 'isOpen'>) => Promise<ApiMutationResult>
+  deleteService: (id: number) => Promise<ApiMutationResult>
   joinQueue: (
     serviceId: number,
     userName: string,
@@ -69,23 +77,16 @@ interface QueueContextType {
     notes: string,
     priority?: Priority
   ) => Promise<Ticket | null>
-  leaveQueue: (ticketId: string) => Promise<void>
+  leaveQueue: (ticketId: string) => Promise<boolean>
   serveNextUser: (serviceId: number) => Promise<Ticket | null>
   reorderQueue: (serviceId: number, ticketId: string, direction: 'up' | 'down') => Promise<void>
   removeUserFromQueue: (ticketId: string, reason: string) => Promise<void>
-  advanceQueueState: () => Promise<void>
+  advanceQueueState: (targetServiceId?: number) => Promise<void>
 }
 
 const USER_STORAGE_KEY = 'queuesmart_current_user'
 const ROLE_STORAGE_KEY = 'queuesmart_current_role'
-
-const DEFAULT_USER: AuthUser = {
-  id: 'usr-1',
-  email: 'user@queuesmart.com',
-  name: 'Samuel Sabu',
-  role: 'user',
-  studentId: '1984203',
-}
+const TOKEN_STORAGE_KEY = 'queuesmart_auth_token'
 
 function loadStoredUser(): AuthUser | null {
   try {
@@ -94,7 +95,7 @@ function loadStoredUser(): AuthUser | null {
   } catch {
     // ignore storage errors
   }
-  return DEFAULT_USER
+  return null
 }
 
 function loadStoredRole(): UserRole {
@@ -107,16 +108,26 @@ function loadStoredRole(): UserRole {
   return 'user'
 }
 
+function loadStoredToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
 const QueueContext = createContext<QueueContextType | undefined>(undefined)
 
 export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [services, setServices] = useState<Service[]>([])
   const [tickets, setTickets] = useState<Ticket[]>([])
   const [history, setHistory] = useState<Ticket[]>([])
-  const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [dbNotifications, setDbNotifications] = useState<NotificationItem[]>([])
+  const [localToasts, setLocalToasts] = useState<NotificationItem[]>([])
   const [apiConnected, setApiConnected] = useState<boolean>(true)
   const [currentRole, setCurrentRoleState] = useState<UserRole>(loadStoredRole)
   const [currentUser, setCurrentUserState] = useState<AuthUser | null>(loadStoredUser)
+  const [authToken, setAuthTokenState] = useState<string | null>(loadStoredToken)
 
   const setCurrentRole = useCallback((role: UserRole) => {
     setCurrentRoleState(role)
@@ -127,44 +138,63 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [])
 
-  const setCurrentUser = useCallback((user: AuthUser | null) => {
+  const setCurrentUser = useCallback((user: AuthUser | null, token?: string | null) => {
     setCurrentUserState(user)
+    if (token !== undefined) {
+      setAuthTokenState(token)
+    }
     try {
       if (user) {
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+        if (token) {
+          localStorage.setItem(TOKEN_STORAGE_KEY, token)
+        } else if (token === null) {
+          localStorage.removeItem(TOKEN_STORAGE_KEY)
+        }
       } else {
         localStorage.removeItem(USER_STORAGE_KEY)
+        localStorage.removeItem(TOKEN_STORAGE_KEY)
       }
     } catch {
       // ignore storage errors
     }
   }, [])
 
+  const logout = useCallback(() => {
+    setCurrentUser(null, null)
+    setCurrentRole('user')
+    setHistory([])
+    setDbNotifications([])
+    setLocalToasts([])
+  }, [setCurrentRole, setCurrentUser])
+
   const addNotification = useCallback((message: string, type: NotificationItem['type'] = 'info') => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
     const newNotif: NotificationItem = {
-      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id,
       message,
       type,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
-    setNotifications((prev) => [newNotif, ...prev.slice(0, 5)])
+    setLocalToasts((prev) => [newNotif, ...prev.slice(0, 3)])
+    // Auto-dismiss transient local toasts after 6 seconds so they never accumulate
+    setTimeout(() => {
+      setLocalToasts((prev) => prev.filter((t) => t.id !== id))
+    }, 6000)
   }, [])
+
+  const notifications = useMemo(() => {
+    // Combine latest transient UI toasts with up to 4 persisted DB notifications
+    const visibleDb = dbNotifications.slice(0, 4)
+    const toastMsgs = new Set(localToasts.map((t) => t.message))
+    const dedupedDb = visibleDb.filter((n) => !toastMsgs.has(n.message))
+    return [...localToasts, ...dedupedDb].slice(0, 5)
+  }, [localToasts, dbNotifications])
 
   const currentUserId = currentUser?.id
   const refreshData = useCallback(async () => {
     try {
-      const userFilter =
-        currentRole === 'user' && currentUserId
-          ? `?userId=${encodeURIComponent(currentUserId)}`
-          : ''
-
-      const [servicesRes, queueRes, historyRes, notifRes] = await Promise.all([
-        fetch('/api/services'),
-        fetch('/api/queue'),
-        fetch(`/api/history${userFilter}`),
-        fetch(`/api/notifications${userFilter}`),
-      ])
-
+      const servicesRes = await fetch('/api/services')
       if (servicesRes.ok) {
         const sJson = await servicesRes.json()
         if (sJson.success) {
@@ -176,6 +206,23 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } else {
         setApiConnected(false)
       }
+
+      if (!currentUserId) {
+        setTickets([])
+        setHistory([])
+        setDbNotifications([])
+        return
+      }
+
+      const userFilter =
+        currentRole === 'user' ? `?userId=${encodeURIComponent(currentUserId)}` : ''
+
+      const [queueRes, historyRes, notifRes] = await Promise.all([
+        fetch('/api/queue'),
+        fetch(`/api/history${userFilter}`),
+        fetch(`/api/notifications${userFilter}`),
+      ])
+
       if (queueRes.ok) {
         const qJson = await queueRes.json()
         if (qJson.success) setTickets(qJson.data)
@@ -186,7 +233,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       if (notifRes.ok) {
         const nJson = await notifRes.json()
-        if (nJson.success) setNotifications(nJson.data)
+        if (nJson.success) setDbNotifications(nJson.data)
       }
     } catch (error) {
       console.error('Error hydrating data from QueueSmart API:', error)
@@ -202,18 +249,30 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
     void loadInitial()
+
+    // Background polling every 8s when signed in so multi-tab Admin/User demos stay in sync
+    const timer = window.setInterval(() => {
+      if (mounted && currentUserId && document.visibilityState === 'visible') {
+        void refreshData()
+      }
+    }, 8000)
+
     return () => {
       mounted = false
+      window.clearInterval(timer)
     }
-  }, [refreshData])
+  }, [refreshData, currentUserId])
 
   const removeNotification = async (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id))
-    if (!id.startsWith('notif-')) return
+    if (id.startsWith('toast-')) {
+      setLocalToasts((prev) => prev.filter((n) => n.id !== id))
+      return
+    }
+    setDbNotifications((prev) => prev.filter((n) => n.id !== id))
     try {
       await fetch(`/api/notifications/${id}/view`, { method: 'PATCH' })
     } catch {
-      // ignore if local-only toast
+      // ignore offline error
     }
   }
 
@@ -234,7 +293,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }
 
-  const addService = async (data: Omit<Service, 'id' | 'isOpen'>) => {
+  const addService = async (data: Omit<Service, 'id' | 'isOpen'>): Promise<ApiMutationResult> => {
     try {
       const response = await fetch('/api/services', {
         method: 'POST',
@@ -243,17 +302,24 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       })
       const result = await response.json()
       if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Failed to create service')
+        const msg = result.error || 'Failed to create service'
+        addNotification(msg, 'alert')
+        return { success: false, error: msg, details: result.details }
       }
       await refreshData()
       addNotification(`New service "${result.data.name}" added successfully.`, 'success')
+      return { success: true }
     } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : 'Failed to create service.'
+      const msg = error instanceof Error ? error.message : 'Unable to reach service API.'
       addNotification(msg, 'alert')
+      return { success: false, error: msg }
     }
   }
 
-  const updateService = async (id: number, data: Omit<Service, 'id' | 'isOpen'>) => {
+  const updateService = async (
+    id: number,
+    data: Omit<Service, 'id' | 'isOpen'>
+  ): Promise<ApiMutationResult> => {
     try {
       const response = await fetch(`/api/services/${id}`, {
         method: 'PUT',
@@ -262,32 +328,40 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       })
       const result = await response.json()
       if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Failed to update service')
+        const msg = result.error || 'Failed to update service'
+        addNotification(msg, 'alert')
+        return { success: false, error: msg, details: result.details }
       }
       await refreshData()
       addNotification(`Service "${result.data.name}" updated successfully.`, 'success')
+      return { success: true }
     } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : 'Failed to update service.'
+      const msg = error instanceof Error ? error.message : 'Unable to reach service API.'
       addNotification(msg, 'alert')
+      return { success: false, error: msg }
     }
   }
 
-  const deleteService = async (id: number) => {
+  const deleteService = async (id: number): Promise<ApiMutationResult> => {
     try {
       const deletedService = services.find((service) => service.id === id)
       const response = await fetch(`/api/services/${id}`, { method: 'DELETE' })
       const result = await response.json()
       if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Failed to delete service')
+        const msg = result.error || 'Failed to delete service'
+        addNotification(msg, 'alert')
+        return { success: false, error: msg }
       }
       await refreshData()
       addNotification(
         `Service "${deletedService?.name || 'Unknown'}" deleted successfully.`,
         'success'
       )
+      return { success: true }
     } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : 'Failed to delete service.'
+      const msg = error instanceof Error ? error.message : 'Unable to delete service.'
       addNotification(msg, 'alert')
+      return { success: false, error: msg }
     }
   }
 
@@ -313,7 +387,10 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       })
       const result = await response.json()
       if (!response.ok || !result.success) {
-        addNotification(result.error || 'Failed to join queue.', 'alert')
+        const detailMsg = result.details
+          ? Object.values(result.details as Record<string, string>).join(' ')
+          : ''
+        addNotification(detailMsg || result.error || 'Failed to join queue.', 'alert')
         return null
       }
       await refreshData()
@@ -325,7 +402,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }
 
-  const leaveQueue = async (ticketId: string) => {
+  const leaveQueue = async (ticketId: string): Promise<boolean> => {
     try {
       const response = await fetch('/api/queue/leave', {
         method: 'POST',
@@ -335,12 +412,15 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const result = await response.json()
       if (!response.ok || !result.success) {
         addNotification(result.error || 'Failed to leave queue.', 'alert')
-        return
+        return false
       }
       await refreshData()
+      addNotification(`Left queue for ticket #${ticketId}.`, 'info')
+      return true
     } catch (error) {
       console.error('Error leaving queue:', error)
       addNotification('Failed to leave queue.', 'alert')
+      return false
     }
   }
 
@@ -357,7 +437,12 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return null
       }
       await refreshData()
-      if (!result.data) {
+      if (result.data) {
+        addNotification(
+          `Now serving ${result.data.userName} (Ticket #${result.data.id})!`,
+          'success'
+        )
+      } else {
         addNotification(result.message || 'All tickets for this service completed.', 'success')
       }
       return (result.data as Ticket | null) ?? null
@@ -401,13 +486,27 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return
       }
       await refreshData()
+      addNotification(`Removed ticket #${ticketId} (${reason}).`, 'warning')
     } catch (error) {
       console.error('Error removing user from queue:', error)
       addNotification('Failed to remove ticket.', 'alert')
     }
   }
 
-  const advanceQueueState = async () => {
+  const advanceQueueState = async (targetServiceId?: number) => {
+    if (targetServiceId !== undefined) {
+      const hasActive = tickets.some(
+        (t) =>
+          t.serviceId === targetServiceId &&
+          (t.status === 'in_progress' || t.status === 'waiting')
+      )
+      if (!hasActive) {
+        addNotification('No active tickets in this queue.', 'info')
+        return
+      }
+      await serveNextUser(targetServiceId)
+      return
+    }
     const activeTicket = tickets.find((t) => t.status === 'in_progress' || t.status === 'waiting')
     if (!activeTicket) {
       addNotification('All active tickets processed!', 'info')
@@ -427,7 +526,9 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         currentRole,
         setCurrentRole,
         currentUser,
+        authToken,
         setCurrentUser,
+        logout,
         addNotification,
         removeNotification,
         refreshData,

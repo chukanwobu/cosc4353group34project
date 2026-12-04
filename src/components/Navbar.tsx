@@ -6,19 +6,27 @@ import './Navbar.css'
 export const Navbar: React.FC = () => {
   const location = useLocation()
   const navigate = useNavigate()
-  const { currentRole, setCurrentRole, advanceQueueState } = useQueue()
+  const { currentUser, currentRole, setCurrentRole, advanceQueueState, logout } = useQueue()
 
   const isAuthPage = location.pathname === '/' || location.pathname === '/login' || location.pathname === '/register'
 
-  if (isAuthPage) return null
+  if (isAuthPage || !currentUser) return null
+
+  const isAdminAccount = currentUser.role === 'admin'
 
   const handleRoleToggle = (role: 'user' | 'admin') => {
+    if (role === 'admin' && !isAdminAccount) return
     setCurrentRole(role)
     if (role === 'admin') {
       navigate('/admin')
     } else {
       navigate('/dashboard')
     }
+  }
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login')
   }
 
   return (
@@ -94,29 +102,31 @@ export const Navbar: React.FC = () => {
           {/* Quick Simulation Trigger for TA Presentation */}
           <button
             className="navbar__sim-btn"
-            onClick={advanceQueueState}
+            onClick={() => void advanceQueueState()}
             title="Simulate Queue Advancement / Serve Next User"
           >
             ⏩ Demo Advance Queue
           </button>
 
-          {/* User vs Admin Role Switcher */}
-          <div className="navbar__role-switcher">
-            <button
-              className={`role-btn ${currentRole === 'user' ? 'role-btn--active' : ''}`}
-              onClick={() => handleRoleToggle('user')}
-            >
-              User View
-            </button>
-            <button
-              className={`role-btn ${currentRole === 'admin' ? 'role-btn--active' : ''}`}
-              onClick={() => handleRoleToggle('admin')}
-            >
-              Admin View
-            </button>
-          </div>
+          {/* User vs Admin View Switcher (visible to Admins so they can preview both roles) */}
+          {isAdminAccount && (
+            <div className="navbar__role-switcher">
+              <button
+                className={`role-btn ${currentRole === 'user' ? 'role-btn--active' : ''}`}
+                onClick={() => handleRoleToggle('user')}
+              >
+                User View
+              </button>
+              <button
+                className={`role-btn ${currentRole === 'admin' ? 'role-btn--active' : ''}`}
+                onClick={() => handleRoleToggle('admin')}
+              >
+                Admin View
+              </button>
+            </div>
+          )}
 
-          <button className="navbar__logout" onClick={() => navigate('/login')}>
+          <button className="navbar__logout" onClick={handleLogout}>
             Log Out
           </button>
         </div>

@@ -61,7 +61,7 @@ npm run lint
 npm run build
 ```
 
-Latest verified backend test suite: **7 test files passed, 138 / 138 tests passed, 89.16% statement coverage**.
+Latest verified backend test suite: **7 test files passed, 144 / 144 tests passed, 88.35% statement coverage**.
 
 ---
 

@@ -73,7 +73,7 @@ function Login() {
 
     if (apiRes.success && apiRes.data) {
       const loggedUser = apiRes.data.user
-      setCurrentUser(loggedUser)
+      setCurrentUser(loggedUser, apiRes.data.token)
       setCurrentRole(loggedUser.role)
       addNotification(`Welcome back, ${loggedUser.name}! (Authenticated via Backend API)`, 'success')
       setIsLoading(false)
@@ -81,21 +81,24 @@ function Login() {
       return
     }
 
-    // 2. Fallback check for local mock if server is in offline mode
-    const match = MOCK_USERS.find(
-      (u) => u.email === values.email.trim().toLowerCase() && u.password === values.password
-    )
-    if (match) {
-      setCurrentUser({
-        id: match.role === 'admin' ? 'usr-2' : 'usr-1',
-        email: match.email,
-        name: match.name,
-        role: match.role as 'user' | 'admin'
-      })
-      setCurrentRole(match.role as 'user' | 'admin')
-      setIsLoading(false)
-      navigate(match.role === 'admin' ? '/admin' : '/dashboard')
-      return
+    // 2. Fallback check for local mock only when backend is unreachable (offline demo mode)
+    if (apiRes.error?.includes('Unable to connect')) {
+      const match = MOCK_USERS.find(
+        (u) => u.email === values.email.trim().toLowerCase() && u.password === values.password
+      )
+      if (match) {
+        setCurrentUser({
+          id: match.role === 'admin' ? 'usr-2' : 'usr-1',
+          email: match.email,
+          name: match.name,
+          role: match.role as 'user' | 'admin',
+          studentId: match.role === 'user' ? '1984203' : undefined
+        })
+        setCurrentRole(match.role as 'user' | 'admin')
+        setIsLoading(false)
+        navigate(match.role === 'admin' ? '/admin' : '/dashboard')
+        return
+      }
     }
 
     setIsLoading(false)

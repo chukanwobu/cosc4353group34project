@@ -68,6 +68,19 @@ function migrateQueueEntryStatus(db: Database.Database): void {
   if (!row.sql.includes('custom_order')) {
     db.exec('ALTER TABLE QueueEntry ADD COLUMN custom_order INTEGER')
   }
+
+  // Ensure idx_one_active_entry_per_user covers both waiting and in_progress
+  const idxRow = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_one_active_entry_per_user'`)
+    .get() as { sql: string } | undefined
+  if (idxRow && !idxRow.sql.includes("'in_progress'")) {
+    db.exec(`
+      DROP INDEX IF EXISTS idx_one_active_entry_per_user;
+      CREATE UNIQUE INDEX idx_one_active_entry_per_user
+        ON QueueEntry(queue_id, user_id)
+        WHERE status IN ('waiting', 'in_progress') AND user_id IS NOT NULL;
+    `)
+  }
 }
 
 export function getDb(): Database.Database {
@@ -198,10 +211,10 @@ export function initializeSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_user_credentials_email ON UserCredentials(email);
 
     -- Integrity Indexes
-    -- A signed-in user can only have one active (waiting) entry per queue.
+    -- A signed-in user can only have one active (waiting or in_progress) entry per queue.
     CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_entry_per_user
       ON QueueEntry(queue_id, user_id)
-      WHERE status = 'waiting' AND user_id IS NOT NULL;
+      WHERE status IN ('waiting', 'in_progress') AND user_id IS NOT NULL;
   `)
 }
 
@@ -345,19 +358,19 @@ function seedDemoAnalyticsHistory(db: Database.Database): void {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
 
-  const atDayOffset = (daysAgo: number, hour: number) => {
+  const atDayOffset = (daysAgo: number, utcHour: number) => {
     const d = new Date(Date.now() - daysAgo * 86_400_000)
-    d.setHours(hour, 15, 0, 0)
+    d.setUTCHours(utcHour, 15, 0, 0)
     return d.toISOString().slice(0, 19).replace('T', ' ')
   }
 
   db.transaction(() => {
-    insertEntry.run('TICK-094', 'q-1', 1, null, 'Chuka Nwobu', '1892341', 'Senior graduation audit check.', 0, atDayOffset(3, 10), 'high', 'served', 15)
-    insertEntry.run('TICK-095', 'q-2', 2, null, 'Luis Estrada', '1904412', 'Scholarship renewal verification.', 0, atDayOffset(2, 11), 'medium', 'served', 20)
-    insertEntry.run('TICK-096', 'q-2', 2, 'usr-1', 'Samuel Sabu', '1984203', 'Fall tuition installment question.', 0, atDayOffset(2, 14), 'medium', 'canceled', 40)
-    insertEntry.run('TICK-097', 'q-1', 1, null, 'Maya Patel', '2019384', 'Course prerequisite override form.', 0, atDayOffset(1, 13), 'high', 'served', 30)
-    insertEntry.run('TICK-099', 'q-3', 3, null, 'Alex Rivera', '2041122', 'Enrollment letter for internship.', 0, atDayOffset(1, 9), 'low', 'served', 10)
-    insertEntry.run('TICK-100', 'q-4', 4, null, 'Taylor Kim', '1993311', 'Campus VPN setup issue.', 0, atDayOffset(1, 15), 'low', 'served', 12)
+    insertEntry.run('TICK-094', 'q-1', 1, null, 'Chuka Nwobu', '1892341', 'Senior graduation audit check.', 0, atDayOffset(3, 16), 'high', 'served', 15)
+    insertEntry.run('TICK-095', 'q-2', 2, null, 'Luis Estrada', '1904412', 'Scholarship renewal verification.', 0, atDayOffset(2, 17), 'medium', 'served', 20)
+    insertEntry.run('TICK-096', 'q-2', 2, 'usr-1', 'Samuel Sabu', '1984203', 'Fall tuition installment question.', 0, atDayOffset(2, 20), 'medium', 'canceled', 40)
+    insertEntry.run('TICK-097', 'q-1', 1, null, 'Maya Patel', '2019384', 'Course prerequisite override form.', 0, atDayOffset(1, 19), 'high', 'served', 30)
+    insertEntry.run('TICK-099', 'q-3', 3, null, 'Alex Rivera', '2041122', 'Enrollment letter for internship.', 0, atDayOffset(1, 15), 'low', 'served', 10)
+    insertEntry.run('TICK-100', 'q-4', 4, null, 'Taylor Kim', '1993311', 'Campus VPN setup issue.', 0, atDayOffset(1, 21), 'low', 'served', 12)
   })()
 }
 

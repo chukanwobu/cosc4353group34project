@@ -1,5 +1,5 @@
 import { Request, Response } from 'express'
-import { authService } from '../services/authService'
+import { authService, verifyAuthToken } from '../services/authService'
 import { RegisterDTO, LoginDTO } from '../types/user'
 
 export class AuthController {
@@ -70,7 +70,22 @@ export class AuthController {
    */
   public static async getProfile(req: Request, res: Response): Promise<void> {
     try {
-      const userId = req.headers['x-user-id'] as string
+      let userId: string | undefined
+      const authHeader = req.headers.authorization
+      if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+        const claims = verifyAuthToken(authHeader.slice(7).trim())
+        if (!claims) {
+          res.status(401).json({
+            success: false,
+            error: 'Invalid or expired authentication token.'
+          })
+          return
+        }
+        userId = claims.sub
+      } else if (typeof req.headers['x-user-id'] === 'string' && req.headers['x-user-id'].trim()) {
+        userId = req.headers['x-user-id'].trim()
+      }
+
       if (!userId) {
         res.status(401).json({
           success: false,

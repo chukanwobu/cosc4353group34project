@@ -24,14 +24,14 @@ export const AdminDashboard: React.FC = () => {
           <p>Real-time campus queue oversight and service management.</p>
         </div>
         <div className="admin-actions-top">
-          <Link to="/admin/services">
-            <button className="btn-secondary">⚙️ Manage Services</button>
+          <Link to="/admin/services" className="btn-secondary">
+            ⚙️ Manage Services
           </Link>
-          <Link to="/admin/queue">
-            <button className="btn-primary">📋 Manage Live Queues</button>
+          <Link to="/admin/queue" className="btn-primary">
+            📋 Manage Live Queues
           </Link>
-          <Link to="/admin/reports">
-            <button className="btn-secondary">📊 Reports & Exports</button>
+          <Link to="/admin/reports" className="btn-secondary">
+            📊 Reports & Exports
           </Link>
         </div>
       </div>
@@ -62,8 +62,8 @@ export const AdminDashboard: React.FC = () => {
       <div className="services-section">
         <div className="services-header">
           <h2>Services & Queue Status</h2>
-          <Link to="/admin/services">
-            <button className="btn-link">Edit Services →</button>
+          <Link to="/admin/services" className="btn-link">
+            Edit Services →
           </Link>
         </div>
 
@@ -93,13 +93,14 @@ export const AdminDashboard: React.FC = () => {
 
                 <div className="service-card-controls">
                   <button
+                    type="button"
                     className={`toggle-btn ${service.isOpen ? 'toggle-close' : 'toggle-open'}`}
                     onClick={() => toggleServiceStatus(service.id)}
                   >
                     {service.isOpen ? 'Close Queue' : 'Open Queue'}
                   </button>
-                  <Link to={`/admin/queue?service=${service.id}`}>
-                    <button className="btn-manage-q">View Queue ({queueLen})</button>
+                  <Link to={`/admin/queue?service=${service.id}`} className="btn-manage-q">
+                    View Queue ({queueLen})
                   </Link>
                 </div>
               </div>

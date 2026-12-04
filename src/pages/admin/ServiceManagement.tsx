@@ -14,6 +14,10 @@ export const ServiceManagement: React.FC = () => {
   const [editingId, setEditingId] = useState<number | null>(null)
 
   const [errors, setErrors] = useState<{ name?: string; description?: string; duration?: string }>({})
+  const [submitError, setSubmitError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
 
   const MAX_NAME_LEN = 100
 
@@ -32,6 +36,7 @@ export const ServiceManagement: React.FC = () => {
     setDuration(service.duration.toString())
     setPriority(service.priority)
     setErrors({})
+    setSubmitError('')
   }
 
   const cancelEdit = () => {
@@ -41,20 +46,21 @@ export const ServiceManagement: React.FC = () => {
     setDuration('')
     setPriority('low')
     setErrors({})
+    setSubmitError('')
   }
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     const newErrors: typeof errors = {}
     if (!name.trim()) newErrors.name = 'Service name is required.'
-    else if (name.length > MAX_NAME_LEN) newErrors.name = `Service name cannot exceed ${MAX_NAME_LEN} characters.`
+    else if (name.trim().length > MAX_NAME_LEN) newErrors.name = `Service name cannot exceed ${MAX_NAME_LEN} characters.`
 
     if (!description.trim()) newErrors.description = 'Service description is required.'
 
     const numDuration = Number(duration)
-    if (!duration || isNaN(numDuration) || numDuration < 1) {
-      newErrors.duration = 'Expected duration must be a positive number (minimum 1 minute).'
+    if (!duration || !Number.isFinite(numDuration) || !Number.isInteger(numDuration) || numDuration < 1) {
+      newErrors.duration = 'Expected duration must be a whole number (minimum 1 minute).'
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -62,28 +68,45 @@ export const ServiceManagement: React.FC = () => {
       return
     }
 
-    if (editingId !== null) {
-      updateService(editingId, {
-        name: name.trim(),
-        description: description.trim(),
-        duration: numDuration,
-        priority,
-      })
-      setEditingId(null)
-    } else {
-      addService({
-        name: name.trim(),
-        description: description.trim(),
-        duration: numDuration,
-        priority,
-      })
+    setIsSubmitting(true)
+    setSubmitError('')
+
+    const payload = {
+      name: name.trim(),
+      description: description.trim(),
+      duration: numDuration,
+      priority,
     }
 
-    setName('')
-    setDescription('')
-    setDuration('')
-    setPriority('low')
-    setErrors({})
+    const res = editingId !== null
+      ? await updateService(editingId, payload)
+      : await addService(payload)
+
+    setIsSubmitting(false)
+
+    if (!res.success) {
+      if (res.details) {
+        setErrors({
+          name: res.details.name,
+          description: res.details.description,
+          duration: res.details.duration,
+        })
+      }
+      setSubmitError(res.error || 'Could not save service. Please check your inputs and try again.')
+      return
+    }
+
+    cancelEdit()
+  }
+
+  const handleConfirmDelete = async (serviceId: number) => {
+    setDeletingId(serviceId)
+    const res = await deleteService(serviceId)
+    setDeletingId(null)
+    setConfirmDeleteId(null)
+    if (res.success && editingId === serviceId) {
+      cancelEdit()
+    }
   }
 
   return (
@@ -94,14 +117,20 @@ export const ServiceManagement: React.FC = () => {
           <p>Create, edit, and configure available campus services and estimated wait parameters.</p>
         </div>
 
-        <Link to="/admin">
-          <button className="back-button">← Back to Admin Dashboard</button>
+        <Link to="/admin" className="back-button">
+          ← Back to Admin Dashboard
         </Link>
       </div>
 
       {/* Add / Edit Service Form */}
       <div className="service-form-card">
         <h2>{editingId !== null ? '✏️ Edit Existing Service' : '➕ Create New Campus Service'}</h2>
+
+        {submitError && (
+          <p className="error-text" role="alert" style={{ marginBottom: '1rem' }}>
+            {submitError}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="form-group">
@@ -151,6 +180,7 @@ export const ServiceManagement: React.FC = () => {
                   if (errors.duration) setErrors((prev) => ({ ...prev, duration: undefined }))
                 }}
                 min="1"
+                step="1"
                 placeholder="15"
                 className={errors.duration ? 'input-error' : ''}
               />
@@ -172,12 +202,14 @@ export const ServiceManagement: React.FC = () => {
           </div>
 
           <div className="form-actions">
-            <button className="primary-button" type="submit">
-              {editingId !== null ? 'Update Service' : 'Save New Service'}
+            <button className="primary-button" type="submit" disabled={isSubmitting}>
+              {isSubmitting
+                ? (editingId !== null ? 'Updating...' : 'Saving...')
+                : (editingId !== null ? 'Update Service' : 'Save New Service')}
             </button>
 
             {editingId !== null && (
-              <button className="cancel-button" type="button" onClick={cancelEdit}>
+              <button className="cancel-button" type="button" onClick={cancelEdit} disabled={isSubmitting}>
                 Cancel Edit
               </button>
             )}
@@ -213,12 +245,42 @@ export const ServiceManagement: React.FC = () => {
               </div>
 
               <div className="service-actions">
-                <button className="edit-button" onClick={() => editService(service)}>
+                <button
+                  type="button"
+                  className="edit-button"
+                  onClick={() => editService(service)}
+                  disabled={deletingId === service.id}
+                >
                   Edit
                 </button>
-                <button className="delete-button" onClick={() => deleteService(service.id)}>
-                  Delete
-                </button>
+                {confirmDeleteId === service.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className="delete-button"
+                      disabled={deletingId === service.id}
+                      onClick={() => handleConfirmDelete(service.id)}
+                    >
+                      {deletingId === service.id ? 'Deleting...' : 'Confirm Delete'}
+                    </button>
+                    <button
+                      type="button"
+                      className="cancel-button"
+                      disabled={deletingId === service.id}
+                      onClick={() => setConfirmDeleteId(null)}
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="delete-button"
+                    onClick={() => setConfirmDeleteId(service.id)}
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             </div>
           ))}

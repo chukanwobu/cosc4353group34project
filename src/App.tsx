@@ -1,5 +1,6 @@
-import { Routes, Route } from 'react-router-dom'
-import { QueueProvider } from './context/QueueContext'
+import React from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { QueueProvider, useQueue } from './context/QueueContext'
 import Navbar from './components/Navbar'
 import Notification from './components/Notification'
 
@@ -16,6 +17,20 @@ import ServiceManagement from './pages/admin/ServiceManagement'
 import QueueManagement from './pages/admin/QueueManagement'
 import Reports from './pages/admin/Reports'
 
+const RequireAuth: React.FC<{ adminOnly?: boolean; children: React.ReactElement }> = ({
+  adminOnly = false,
+  children,
+}) => {
+  const { currentUser } = useQueue()
+  if (!currentUser) {
+    return <Navigate to="/login" replace />
+  }
+  if (adminOnly && currentUser.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />
+  }
+  return children
+}
+
 function App() {
   return (
     <QueueProvider>
@@ -28,15 +43,73 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
-            <Route path="/dashboard" element={<UserDashboard />} />
-            <Route path="/join-queue" element={<JoinQueue />} />
-            <Route path="/queue-status" element={<QueueStatus />} />
-            <Route path="/history" element={<History />} />
+            <Route
+              path="/dashboard"
+              element={
+                <RequireAuth>
+                  <UserDashboard />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/join-queue"
+              element={
+                <RequireAuth>
+                  <JoinQueue />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/queue-status"
+              element={
+                <RequireAuth>
+                  <QueueStatus />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/history"
+              element={
+                <RequireAuth>
+                  <History />
+                </RequireAuth>
+              }
+            />
 
-            <Route path="/admin" element={<AdminDashboard />} />
-            <Route path="/admin/services" element={<ServiceManagement />} />
-            <Route path="/admin/queue" element={<QueueManagement />} />
-            <Route path="/admin/reports" element={<Reports />} />
+            <Route
+              path="/admin"
+              element={
+                <RequireAuth adminOnly>
+                  <AdminDashboard />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/admin/services"
+              element={
+                <RequireAuth adminOnly>
+                  <ServiceManagement />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/admin/queue"
+              element={
+                <RequireAuth adminOnly>
+                  <QueueManagement />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/admin/reports"
+              element={
+                <RequireAuth adminOnly>
+                  <Reports />
+                </RequireAuth>
+              }
+            />
+
+            <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
         </main>
       </div>

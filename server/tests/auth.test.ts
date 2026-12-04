@@ -188,7 +188,7 @@ describe('Authentication & User Management Module (Samuel Sabu)', () => {
       expect(res.body.error).toBe('Invalid email or password.')
     })
 
-    it('should reject login with 400 Bad Request when email or password is missing', async () => {
+    it('should reject login with 400 Bad Request when email or password is missing or non-string', async () => {
       const res = await request(app)
         .post('/api/auth/login')
         .send({
@@ -198,6 +198,15 @@ describe('Authentication & User Management Module (Samuel Sabu)', () => {
       expect(res.status).toBe(400)
       expect(res.body.success).toBe(false)
       expect(res.body.error).toContain('required')
+
+      const nonString = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: 12345,
+          password: 'password123'
+        })
+      expect(nonString.status).toBe(400)
+      expect(nonString.body.success).toBe(false)
     })
   })
 

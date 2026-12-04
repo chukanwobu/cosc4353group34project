@@ -64,7 +64,7 @@ describe('Smart Wait-Time Predictor & Alternative Service Recommender (/api/smar
     expect(res.body.data.bestTimeWindow).toMatch(/AM|PM/)
   })
 
-  it('should recommend open alternatives when the selected service is closed', async () => {
+  it('should recommend open alternatives when the selected service is closed with non-negative minutesSaved', async () => {
     // Service 4 (Campus IT Help Desk) is closed by default
     const res = await request(app).get('/api/smart/insights?serviceId=4')
     expect(res.status).toBe(200)
@@ -72,6 +72,28 @@ describe('Smart Wait-Time Predictor & Alternative Service Recommender (/api/smar
     expect(res.body.data.congestionLevel).toBe('high')
     expect(res.body.data.recommendationText).toContain('currently closed')
     expect(res.body.data.alternativeServices.length).toBeGreaterThan(0)
+    expect(
+      res.body.data.alternativeServices.every((a: { minutesSaved: number }) => a.minutesSaved >= 0)
+    ).toBe(true)
+  })
+
+  it('should output High congestion text even when no faster alternative exists', async () => {
+    // Close all other open services (2 and 3), leaving only Service 1 with high congestion
+    await request(app).patch('/api/services/2/toggle')
+    await request(app).patch('/api/services/3/toggle')
+    await request(app).post('/api/queue/join').send({
+      serviceId: 1,
+      userName: 'Third Waiting',
+      studentId: 'S999',
+      notes: 'Grad check',
+      priority: 'high'
+    })
+
+    const res = await request(app).get('/api/smart/insights?serviceId=1&priority=low')
+    expect(res.status).toBe(200)
+    expect(res.body.data.congestionLevel).toBe('high')
+    expect(res.body.data.alternativeServices).toHaveLength(0)
+    expect(res.body.data.recommendationText).toContain('High congestion detected')
   })
 
   it('should validate query parameters and return 400 or 404 appropriately', async () => {
