@@ -6,64 +6,91 @@
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      line-height: 1.6;
+      line-height: 1.55;
       color: #1e293b;
-      max-width: 920px;
+      max-width: 940px;
       margin: 2rem auto;
       padding: 0 1.5rem;
       background-color: #ffffff;
     }
     h1, h2, h3 { color: #0f172a; font-weight: 700; }
-    h1 { border-bottom: 3px solid #2563eb; padding-bottom: 0.5rem; }
-    h2 { border-bottom: 1px solid #e2e8f0; padding-bottom: 0.3rem; margin-top: 2rem; }
+    h1 { border-bottom: 3px solid #2563eb; padding-bottom: 0.5rem; font-size: 1.75rem; }
+    h2 { border-bottom: 1px solid #e2e8f0; padding-bottom: 0.3rem; margin-top: 1.75rem; font-size: 1.25rem; }
+    h3 { font-size: 1.05rem; margin-top: 1.1rem; }
     .note-box {
       background-color: #eff6ff;
       border-left: 4px solid #2563eb;
-      padding: 1rem;
+      padding: 0.9rem 1rem;
       border-radius: 4px;
       margin: 1rem 0;
     }
-    table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
-    th, td { border: 1px solid #cbd5e1; padding: 0.7rem; text-align: left; font-size: 0.88rem; }
-    th { background-color: #f1f5f9; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; margin: 0.9rem 0; page-break-inside: avoid; }
+    th, td { border: 1px solid #cbd5e1; padding: 0.55rem 0.65rem; text-align: left; font-size: 0.85rem; vertical-align: top; }
+    th { background-color: #f1f5f9; color: #0f172a; font-weight: 700; }
     pre {
       background-color: #0f172a;
       color: #f8fafc;
-      padding: 1rem;
+      padding: 0.9rem 1rem;
       border-radius: 8px;
       overflow-x: auto;
-      font-size: 0.8rem;
+      font-size: 0.76rem;
       line-height: 1.4;
+      page-break-inside: avoid;
     }
-    code { background-color: #f1f5f9; padding: 0.15rem 0.35rem; border-radius: 4px; font-size: 0.9em; }
+    code { background-color: #f1f5f9; padding: 0.12rem 0.35rem; border-radius: 4px; font-size: 0.88em; }
     pre code { background: transparent; color: inherit; padding: 0; }
+    @media print {
+      body { margin: 0.5in; }
+      h2 { page-break-after: avoid; }
+    }
   </style>
 </head>
 <body>
   <h1>Final Project Report: QueueSmart – Complete System, Smart Features &amp; Team Demo</h1>
-  <p><strong>Course:</strong> COSC 4353 – Software Design (Fall 2026) | <strong>Team:</strong> Group 34 (Samuel Sabu, Jordan, Chuka, Luis)</p>
+  <p><strong>Course:</strong> COSC 4353 – Software Design (Fall 2026) | <strong>Team:</strong> Group 34 (Samuel Sabu, Chuka Nwobu, Jordan, Luis)</p>
 
   <div class="note-box">
-    <strong>Executive Summary:</strong> QueueSmart integrates the React/TypeScript UI (A2), Express REST APIs (A3), and persistent SQLite RDBMS with bcrypt encryption (A4), enhanced with an Administrator Reporting Module (CSV &amp; PDF exports) and a Smart Wait-Time Predictor &amp; Alternative Service Recommendation Engine.
+    <strong>Executive Summary:</strong> QueueSmart integrates a React/TypeScript UI (A2), Express REST APIs (A3), and persistent SQLite RDBMS with <code>bcryptjs</code> password encryption (A4), enhanced with an RBAC-protected Administrator Reporting Module (CSV &amp; PDF exports) and a Smart Wait-Time Predictor &amp; Alternative Service Recommendation Engine.
   </div>
 
+  <h2>System Alignment Across Assignments (A1 – Final Project)</h2>
+  <table>
+    <thead>
+      <tr><th>Milestone</th><th>Core Focus</th><th>Verified Implementation in Final Repository</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>A1</strong></td><td>Architecture &amp; Requirements</td><td>3-tier separation: React SPA (<code>/src</code>), Express REST services/controllers (<code>/server/src</code>), SQLite DB (<code>/server/src/db</code>).</td></tr>
+      <tr><td><strong>A2</strong></td><td>UI / UX &amp; Validation</td><td>Auth, User &amp; Admin dashboards, Service/Queue Mgmt, History, plus new <strong>Smart Queue Advisor</strong> &amp; <strong>Admin Reports</strong> (<code>/admin/reports</code>).</td></tr>
+      <tr><td><strong>A3</strong></td><td>REST APIs &amp; Unit Tests</td><td>Modular routers (<code>/api/auth</code>, <code>/api/services</code>, <code>/api/queue</code>, <code>/api/history</code>, <code>/api/notifications</code>) + <code>/api/reports</code> &amp; <code>/api/smart</code>.</td></tr>
+      <tr><td><strong>A4</strong></td><td>Database Persistence</td><td>SQLite RDBMS (<code>PRAGMA foreign_keys = ON</code>, WAL mode), 6 tables, <code>bcryptjs</code> encryption, <code>CHECK</code>/<code>UNIQUE</code> constraints, atomic transactions.</td></tr>
+      <tr><td><strong>Final</strong></td><td>Integration, Smart &amp; Reports</td><td>Full frontend-to-SQLite hydration (<code>QueueContext.tsx</code>), CSV/PDFKit exports, smart priority wait insights, and <code>138 / 138</code> passing backend tests.</td></tr>
+    </tbody>
+  </table>
+
   <h2>1. GitHub Repository Link (5 points)</h2>
-  <p><strong>URL:</strong> <a href="https://github.com/chukanwobu/cosc4353group34project">https://github.com/chukanwobu/cosc4353group34project</a></p>
+  <p><strong>Repository URL:</strong> <a href="https://github.com/chukanwobu/cosc4353group34project">https://github.com/chukanwobu/cosc4353group34project</a></p>
   <ul>
-    <li><strong>Frontend:</strong> <code>/src</code> — Full React/TypeScript integration with live backend APIs.</li>
-    <li><strong>Backend &amp; SQLite DB:</strong> <code>/server/src</code> — REST routers, RBAC admin guard, PDF/CSV report generator, Smart Advisor, and SQLite repositories.</li>
-    <li><strong>Tests:</strong> <code>/server/tests</code> — 7 automated Vitest test suites (138 tests passing, 89.39% code coverage).</li>
+    <li><strong>Front-End (<code>/src</code>):</strong> Full React/TypeScript SPA hydrated from live SQLite-backed endpoints with <code>localStorage</code> session persistence.</li>
+    <li><strong>Back-End &amp; Database (<code>/server/src</code>):</strong> Express routers, SQLite repositories, <code>requireAdmin</code> middleware, PDF/CSV report generator, and Smart Advisor.</li>
+    <li><strong>Tests (<code>/server/tests</code>):</strong> 7 automated Vitest test suites (<strong>138 / 138 tests passing</strong>, <strong>89.16%</strong> backend statement coverage).</li>
+    <li><strong>Local Startup:</strong> Run <code>npm install &amp;&amp; (cd server &amp;&amp; npm install)</code> then <code>npm run dev:all</code> from repo root (Backend <code>:5001</code> + Frontend <code>:5173</code>).</li>
   </ul>
 
   <h2>2. Smart Feature: Smart Wait-Time Predictor &amp; Alternative Service Recommender</h2>
   <ul>
-    <li><strong>What makes it "smart":</strong> Calculates priority-weighted ahead-of-you load (accounting for priority jumps) blended with historical <code>QueueEntry</code> completion averages, scores congestion (<code>low</code>/<code>moderate</code>/<code>high</code>), determines optimal off-peak hours from timestamps, and notifies users automatically when wait drops to &le;15 min.</li>
-    <li><strong>UX Impact:</strong> Students see accurate wait predictions before joining, view best off-peak times, and can switch to a faster open service with one click.</li>
-    <li><strong>System Integration:</strong> Exposed via <code>GET /api/smart/overview</code> and <code>GET /api/smart/insights</code>, rendered in <code>UserDashboard.tsx</code> and <code>JoinQueue.tsx</code>.</li>
+    <li><strong>What Makes It "Smart":</strong>
+      <code>smartService.ts</code> counts <code>in_progress</code> entries plus waiting entries with <code>priorityRank &ge; userRank</code> (<code>high = 3, medium = 2, low = 1</code>) to compute <code>priorityWait = aheadCount &times; duration</code>, then blends live load with historical finished <code>QueueEntry</code> averages (<code>0.75 &times; priorityWait + 0.25 &times; historicalAvgWait</code> when <code>aheadCount &gt; 0</code>; <code>0</code> when jumping ahead of lower priorities). It classifies congestion (<code>high</code> if closed, <code>&ge; 30 min</code>, or <code>&ge; 3</code> active; <code>moderate</code> if <code>&ge; 15 min</code> or <code>&ge; 1</code> active; else <code>low</code>), identifies lowest-traffic historical hours across <code>9 AM – 5 PM</code> (<code>bestTimeWindow</code>), ranks faster open alternatives saving <code>&ge; 5 min</code>, and triggers an <code>"Almost ready!"</code> persistent notification in <code>POST /api/queue/serve-next</code> when the next waiting student is within <code>&le; 15 min</code>.
+    </li>
+    <li><strong>Concrete Example:</strong> If <em>Academic Advising</em> or <em>Financial Aid</em> reaches <code>HIGH CONGESTION</code> (<code>&ge; 30–60 min</code>), the Smart Advisor recommends switching to open <em>Registrar &amp; Records</em> (<code>0 min</code> wait) with exact minutes saved and one-click switching.</li>
+    <li><strong>UX Impact &amp; System Integration:</strong> Exposed via <code>GET /api/smart/overview</code> and <code>GET /api/smart/insights</code>, powering the <strong>Smart Queue Insights</strong> card on <code>UserDashboard.tsx</code> and the <strong>Smart Queue Advisor</strong> in <code>JoinQueue.tsx</code>.</li>
   </ul>
 
-  <h2>3. Report Generation Example (3 points)</h2>
-  <p><strong>Access Control:</strong> Restricted exclusively to Administrators via <code>requireAdmin</code> middleware verifying <code>UserCredentials.role = 'admin'</code> (401/403 enforced for unauthorized/student callers). Generated on demand via <code>/api/reports/summary</code> and exported via <code>/api/reports/export?format=csv|pdf</code> using PDFKit and CSV serialization.</p>
+  <h2>3. Report Generation Example &amp; Explanation (3 points)</h2>
+  <p><strong>How Generated:</strong> Admins filter reports on <code>/admin/reports</code> (<code>Reports.tsx</code> &rarr; <code>GET /api/reports/summary</code>) and export downloadable files via <code>GET /api/reports/export?format=csv|pdf</code> using RFC-4180 CSV formatting and <strong>PDFKit</strong> (<code>pdfkit</code>).</p>
+  <p><strong>Who Can Access:</strong> Administrators only (<code>role === 'admin'</code>), enforced by <code>requireAdmin</code> middleware verifying <code>x-user-id</code> against <code>UserCredentials.role</code> in SQLite (<code>401 Unauthorized</code> / <code>403 Forbidden</code> for unauthorized or student accounts).</p>
+  <p><strong>What Data It Includes:</strong> Usage KPIs (Total <code>9</code>, Served <code>6</code>, Waiting <code>1</code>, In Progress <code>1</code>, Cancelled <code>1</code>, Avg Wait <code>142/9 = 15.8 min</code>, Completion Rate <code>6/(6+1) = 86%</code>, Priority Mix <code>H:4 / M:3 / L:2</code>), Service Activity breakdown, and all 9 User Queue Participation rows.</p>
+
+  <h3>Generated CSV Output (<code>docs/sample-queuesmart-report.csv</code>)</h3>
   <pre><code>QueueSmart Queue &amp; Participation Report
 Generated At,2026-12-01T17:43:06.344Z
 Summary KPIs,Total Tickets: 9,Served: 6,Waiting: 1,In Progress: 1,Cancelled: 1,Avg Wait (min): 15.8,Completion Rate (%): 86
@@ -78,20 +105,51 @@ Service ID,Service Name,Status,Duration (min),Priority,Total Tickets,Served,Acti
 USER QUEUE PARTICIPATION HISTORY
 Ticket ID,User Name,Email,Student ID,Service Name,Priority,Status,Est. Wait (min),Join Time,Notes
 TICK-102,Jordan Lee,Guest,1849201,Academic Advising,HIGH,WAITING,15,2026-12-01 17:33:06,Questions about elective prerequisites.
-TICK-101,Samuel Sabu,user@queuesmart.com,1984203,Academic Advising,HIGH,IN_PROGRESS,0,2026-12-01 17:18:06,Need degree plan approval for COSC 4353.</code></pre>
+TICK-101,Samuel Sabu,user@queuesmart.com,1984203,Academic Advising,HIGH,IN_PROGRESS,0,2026-12-01 17:18:06,Need degree plan approval for COSC 4353.
+TICK-100,Taylor Kim,Guest,1993311,Campus IT Help Desk,LOW,COMPLETED,12,2026-11-30 21:15:00,Campus VPN setup issue.
+TICK-097,Maya Patel,Guest,2019384,Academic Advising,HIGH,COMPLETED,30,2026-11-30 19:15:00,Course prerequisite override form.
+TICK-098,Samuel Sabu,user@queuesmart.com,1984203,Registrar &amp; Records,MEDIUM,COMPLETED,0,2026-11-30 17:43:06,Official transcript copy pickup.
+TICK-099,Alex Rivera,Guest,2041122,Registrar &amp; Records,LOW,COMPLETED,10,2026-11-30 15:15:00,Enrollment letter for internship.
+TICK-096,Samuel Sabu,user@queuesmart.com,1984203,Financial Aid &amp; Scholarships,MEDIUM,CANCELLED,40,2026-11-29 20:15:00,Fall tuition installment question.
+TICK-095,Luis Estrada,Guest,1904412,Financial Aid &amp; Scholarships,MEDIUM,COMPLETED,20,2026-11-29 17:15:00,Scholarship renewal verification.
+TICK-094,Chuka Nwobu,Guest,1892341,Academic Advising,HIGH,COMPLETED,15,2026-11-28 16:15:00,Senior graduation audit check.</code></pre>
+
+  <h3>Generated PDF Preview (<code>docs/sample-queuesmart-report.pdf</code>)</h3>
+  <pre><code>QueueSmart — Administrative Queue Report
+Generated: 12/1/2026, 11:43:06 AM | COSC 4353 Group 34
+Applied Filters: Service: All  |  Status: All
+
+1. Queue Usage Statistics
+Total Entries: 9  |  Served: 6  |  Waiting: 1  |  In Progress: 1  |  Cancelled: 1
+Average Estimated Wait: 15.8 min  |  Completion Rate: 86%  |  Priority Mix (H/M/L): 4/3/2
+
+2. Service Details &amp; Queue Activity
+• Academic Advising [OPEN | HIGH | 15m avg] — Total: 4, Served: 2, Active: 2, Cancelled: 0, Avg Wait: 15 min
+• Financial Aid &amp; Scholarships [OPEN | MEDIUM | 20m avg] — Total: 2, Served: 1, Active: 0, Cancelled: 1, Avg Wait: 30 min
+• Registrar &amp; Records [OPEN | MEDIUM | 10m avg] — Total: 2, Served: 2, Active: 0, Cancelled: 0, Avg Wait: 5 min
+• Campus IT Help Desk [CLOSED | LOW | 12m avg] — Total: 1, Served: 1, Active: 0, Cancelled: 0, Avg Wait: 12 min
+
+3. User Queue Participation History (9 Entries)
+[TICK-102] Jordan Lee ... WAITING | [TICK-101] Samuel Sabu ... IN_PROGRESS | [TICK-100..TICK-094] COMPLETED / CANCELLED</code></pre>
 
   <h2>4. Code Coverage Report (2 points)</h2>
-  <p><strong>Test Execution:</strong> 7 Test Files passed | <strong>138 / 138 Tests passed</strong> | <strong>89.16% Statement Coverage</strong> (&ge; 70–80% target met)</p>
+  <p><strong>Scope:</strong> Coverage below reflects all backend &amp; SQLite database files (<code>server/src</code>); frontend is verified via <code>npm run lint</code> (0 errors), <code>tsc -b</code>, <code>vite build</code>, and live integration testing.</p>
+  <pre><code> ✓ tests/auth.test.ts (22)              ✓ tests/reports.test.ts (10)
+ ✓ tests/queueRepository.test.ts (47)   ✓ tests/smart.test.ts (5)
+ ✓ tests/queueRoutes.test.ts (33)       ✓ tests/history_notif.test.ts (5)
+ ✓ tests/services_queue.test.ts (16)
+ Test Files: 7 passed (7)  |  Tests: 138 passed (138)  |  Target (&ge;70-80%): PASSED (89.16%)</code></pre>
   <table>
     <thead>
       <tr><th>Category</th><th>Statements</th><th>Branches</th><th>Functions</th><th>Lines</th></tr>
     </thead>
     <tbody>
-      <tr><td><strong>All Backend &amp; DB Files</strong></td><td><strong>89.16%</strong></td><td><strong>78.85%</strong></td><td><strong>94.20%</strong></td><td><strong>89.16%</strong></td></tr>
+      <tr><td><strong>All Backend &amp; DB Files (<code>server/src</code>)</strong></td><td><strong>89.16%</strong></td><td><strong>78.85%</strong></td><td><strong>94.20%</strong></td><td><strong>89.16%</strong></td></tr>
       <tr><td><code>src/db/</code> (SQLite &amp; Repos)</td><td>91.21%</td><td>83.89%</td><td>94.87%</td><td>91.21%</td></tr>
       <tr><td><code>src/services/</code> (Auth, Reports, Smart)</td><td>90.87%</td><td>80.22%</td><td>93.33%</td><td>90.87%</td></tr>
       <tr><td><code>src/middleware/adminAuth.ts</code></td><td>97.29%</td><td>83.33%</td><td>100.00%</td><td>97.29%</td></tr>
       <tr><td><code>src/routes/</code> (REST Routers)</td><td>83.88%</td><td>73.41%</td><td>75.00%</td><td>83.88%</td></tr>
+      <tr><td><code>src/controllers/authController.ts</code></td><td>81.01%</td><td>64.28%</td><td>100.00%</td><td>81.01%</td></tr>
     </tbody>
   </table>
 
@@ -101,11 +159,21 @@ TICK-101,Samuel Sabu,user@queuesmart.com,1984203,Academic Advising,HIGH,IN_PROGR
       <tr><th>Group Member</th><th>Core Contributions</th><th>Discussion &amp; Coordination Notes</th></tr>
     </thead>
     <tbody>
-      <tr><td><strong>Samuel Sabu</strong></td><td>SQLite Auth (<code>UserCredentials</code>/<code>UserProfile</code> + <code>bcryptjs</code>), Admin RBAC guard (<code>requireAdmin</code>), Smart Wait-Time &amp; Alternative Service Recommender (<code>smartService.ts</code>, UI advisor), session persistence, and unit tests.</td><td>Coordinated API contracts, role security across reporting routes, and end-to-end demo integration.</td></tr>
-      <tr><td><strong>Jordan</strong></td><td>SQLite queue persistence (<code>queueRepository.ts</code>), priority + FIFO SQL ranking, atomic join/leave/serve-next/reorder transactions, and 80 queue unit/integration tests.</td><td>Coordinated sequential ticket numbering (<code>TICK-xxx</code>) and position recalculation across counter transitions.</td></tr>
-      <tr><td><strong>Chuka</strong></td><td>SQLite service CRUD (<code>serviceRepository.ts</code>), validation constraints, Admin Reporting Module (<code>reportService.ts</code>, <code>Reports.tsx</code>) with CSV &amp; PDFKit exports, and <code>reports.test.ts</code>.</td><td>Coordinated open/closed queue sync and filterable service activity reporting.</td></tr>
-      <tr><td><strong>Luis</strong></td><td>Central SQLite schema/seeding (<code>database.ts</code>), persisted history &amp; notification APIs (<code>notificationRepository.ts</code>), smart lead-time alerts, and overall test coverage verification.</td><td>Coordinated transactional test resets and historical seed datasets.</td></tr>
+      <tr><td><strong>Samuel Sabu</strong></td><td>SQLite Auth (<code>UserCredentials</code>/<code>UserProfile</code> + <code>bcryptjs</code>), Admin RBAC guard (<code>requireAdmin</code>), Smart Wait-Time &amp; Alternative Service Recommender (<code>smartService.ts</code>, UI advisor), full-stack <code>QueueContext.tsx</code> hydration, <code>dev:all</code> launcher, and unit tests.</td><td>Led final end-to-end integration onto <code>main</code>, verified <code>89.16%</code> backend test coverage, and compiled Final Project deliverables.</td></tr>
+      <tr><td><strong>Jordan</strong></td><td>SQLite queue persistence (<code>queueRepository.ts</code> on <code>jordan-queue-db</code>, merged into <code>main</code>), priority + FIFO SQL ranking, atomic join/leave/serve-next/reorder transactions, and 80 queue unit/integration tests.</td><td>Coordinated sequential ticket numbering (<code>TICK-xxx</code>), counter transitions, and live queue demo flow.</td></tr>
+      <tr><td><strong>Chuka Nwobu</strong></td><td>Admin Overview &amp; Service Management UI, SQLite service CRUD (<code>serviceRepository.ts</code>, <code>serviceRoutes.ts</code> with 100-char constraint &amp; queue sync), and co-designed Admin CSV/PDF reporting specs.</td><td>Coordinated open/closed queue status synchronization and Admin reporting &amp; service management demo flow.</td></tr>
+      <tr><td><strong>Luis</strong></td><td>Admin Queue Management UI, in-app <code>Notification</code> alerts, central SQLite schema/test isolation updates (<code>database.ts</code>), and history/notification endpoints (<code>/api/history</code>, <code>/api/notifications</code>).</td><td>Coordinated transactional test resets, historical seed records, and user notification/history demo flow.</td></tr>
     </tbody>
   </table>
+
+  <h2>6. Project Demo Run-of-Show &amp; Verification Guide (3 points)</h2>
+  <p><strong>Startup:</strong> Run <code>npm run dev:all</code> from root (<code>http://localhost:5173</code>). <strong>Accounts:</strong> Student <code>user@queuesmart.com</code> / <code>password123</code> | Admin <code>admin@queuesmart.com</code> / <code>admin1234</code>.</p>
+  <ol>
+    <li><strong>User Login &amp; Smart Feature (Samuel Sabu):</strong> Log in as Student &rarr; show <em>Smart Queue Insights</em> on Dashboard &rarr; open <em>Join Queue</em>, toggle urgency, test alternative service switching, and join queue.</li>
+    <li><strong>Database Persistence Across Refresh (Samuel Sabu &amp; Jordan):</strong> Press <code>Cmd+R</code> on <code>/queue-status</code> to prove ticket, position, and notifications persist in SQLite.</li>
+    <li><strong>Admin Queue &amp; Service Management (Jordan &amp; Chuka Nwobu):</strong> Log out and sign in as <code>admin@queuesmart.com</code> &rarr; toggle service Open/Closed, reorder waiting tickets (<code>&Delta;/&nabla;</code>), and click <em>Serve Next Student</em>.</li>
+    <li><strong>Smart Lead-Time Notifications &amp; History (Luis):</strong> Show persisted <code>"Now serving..."</code> / <code>"Almost ready!"</code> notifications and completed/cancelled entries in <code>/history</code>.</li>
+    <li><strong>Admin Reporting &amp; CSV/PDF Export (Chuka Nwobu &amp; Samuel Sabu):</strong> Open <code>/admin/reports</code> (noting students receive <code>403 Forbidden</code> via <code>requireAdmin</code>), filter by service/status, and export live <code>queuesmart-report.csv</code> &amp; <code>queuesmart-report.pdf</code>.</li>
+  </ol>
 </body>
 </html>

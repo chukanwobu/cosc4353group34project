@@ -1,8 +1,23 @@
-# Final Project Report: QueueSmart – Complete System, Smart Features & Team Demo
+# Final Project Report: QueueSmart – Complete System, Smart Features, and Team Demo
+
 **Project Name:** QueueSmart – Smart Queue Management Application  
-**Course:** COSC 4353 – Software Design (2026 Fall)  
-**Team Name / Number:** Group 34  
-**Team Members:** Samuel Sabu, Jordan, Chuka, Luis  
+**Course:** COSC 4353 – Software Design (Fall 2026)  
+**Team:** Group 34  
+**Team Members:** Samuel Sabu, Chuka Nwobu, Jordan, Luis  
+
+---
+
+## Executive Summary & System Alignment (A1–A4)
+
+QueueSmart is a complete, end-to-end campus queue management platform that integrates all software engineering deliverables across the semester:
+
+| Milestone | Scope | Realized Implementation in Final System |
+| :--- | :--- | :--- |
+| **A1 — Design & Architecture** | Domain modeling, User/Admin roles, wait-time & queue workflows | Modular 3-tier architecture separating React UI (`/src`), Express REST services/controllers (`/server/src`), and normalized SQLite RDBMS persistence (`/server/src/db`). |
+| **A2 — UI / UX & Front-End** | Auth, User Dashboard, Join Queue, Status Tracker, History, Admin Oversight | React 19 + TypeScript + Vite SPA enhanced with live **Smart Queue Advisor** (`JoinQueue.tsx`, `UserDashboard.tsx`) and Admin **Reports & Exports** (`/admin/reports`, `Reports.tsx`). |
+| **A3 — Back-End REST APIs** | Input validations, REST endpoints, unit test suite | Express 4 TypeScript routers (`/api/auth`, `/api/services`, `/api/queue`, `/api/history`, `/api/notifications`) plus new `/api/reports`, `/api/smart`, and `requireAdmin` RBAC middleware. |
+| **A4 — Data Design & Persistence** | Real DB replacing in-memory mocks, password encryption | SQLite RDBMS (`PRAGMA foreign_keys = ON`, WAL mode) with 6 tables (`UserCredentials`, `UserProfile`, `Service`, `Queue`, `QueueEntry`, `NotificationHistory`), `bcryptjs` hashing, `CHECK`/`UNIQUE` constraints, and atomic transactions. |
+| **Final Project** | Reporting module, Smart/AI feature, End-to-End integration & Demo | Full React-to-SQLite hydration (`QueueContext.tsx`), PDFKit & CSV reporting exports, priority + historical wait prediction & alternative service recommender, and 138 passing automated tests (`89.16%` backend coverage). |
 
 ---
 
@@ -10,51 +25,65 @@
 
 **Repository URL:** [https://github.com/chukanwobu/cosc4353group34project](https://github.com/chukanwobu/cosc4353group34project)
 
-### End-to-End Integration Summary
-- **Front-End Client (`/src`):** React + TypeScript + Vite SPA covering Authentication (`Login`, `Register`), User Workflows (`UserDashboard`, `JoinQueue`, `QueueStatus`, `History`), and Admin Workflows (`AdminDashboard`, `ServiceManagement`, `QueueManagement`, `Reports`).
-- **Back-End REST API (`/server/src`):** Express + TypeScript modular routers (`/api/auth`, `/api/services`, `/api/queue`, `/api/history`, `/api/notifications`, `/api/reports`, `/api/smart`) with server-side validation and Role-Based Access Control (`requireAdmin`).
-- **Persistent Database (`/server/src/db`):** SQLite RDBMS (`PRAGMA foreign_keys = ON`) with `UserCredentials`, `UserProfile`, `Service`, `Queue`, `QueueEntry`, and `NotificationHistory` tables, `bcryptjs` password encryption, and atomic transactions.
-- **Automated Test Suite (`/server/tests`):** 7 Vitest + Supertest suites verifying unit logic, SQLite constraints, admin role guards, CSV/PDF exports, and Smart Wait insights.
+### Repository Contents & Setup Verification
+- **Front-End Client (`/src`):** Full React + TypeScript integration fetching and persisting live state via REST APIs and `localStorage` session persistence.
+- **Back-End & SQLite Database (`/server/src`):** Express routers, SQLite schema/seed initialization (`database.ts`), repositories (`serviceRepository.ts`, `queueRepository.ts`, `notificationRepository.ts`), RBAC middleware (`adminAuth.ts`), reporting engine (`reportService.ts`), and smart wait predictor (`smartService.ts`).
+- **Automated Tests (`/server/tests`):** 7 Vitest + Supertest test suites (`138 / 138` tests passing, **`89.16%`** backend statement coverage).
+- **Unified Startup (`README.md` & `scripts/dev-all.mjs`):**
+  ```bash
+  # Install root & backend dependencies
+  npm install && (cd server && npm install)
+
+  # Launch Backend (:5001) + Frontend (:5173) from one terminal
+  npm run dev:all
+
+  # Re-run backend unit tests & coverage
+  cd server && npm run test:coverage
+  ```
 
 ---
 
 ## 2. Smart / AI-Assisted Feature Documentation
 
-### Feature Name: Smart Wait-Time Predictor, Alternative Service Recommender & Notification Timing Advisor
+### Feature: Smart Wait-Time Predictor, Alternative Service Recommender & Lead-Time Notification Advisor
 
 1. **What Makes This Feature "Smart":**
-   - **Priority-Aware & Historical Wait Estimation:** Unlike basic `(position - 1) × duration` formulas, `smartService.ts` inspects active queue entries by priority rank (`high > medium > low`) to calculate effective ahead-of-you queue load (counting higher/equal priority entries that will be served first) and blends it (`75% live priority load + 25% historical service average`) with historical completion times stored in SQLite (`QueueEntry`).
-   - **Real-Time Congestion Detection & Alternative Recommender:** Automatically classifies queue load into `low`, `moderate`, or `high` congestion. Whenever a selected service is busy or closed, it scans all open campus services, ranks faster alternatives, and shows exact minutes saved (e.g., *"Switch to Registrar & Records — saves 25 min"*).
-   - **Historical Off-Peak Window Advisor & Smart Notification Timing:** Analyzes historical `join_time` hours in `QueueEntry` to recommend low-traffic hours (`bestTimeWindow`) and dynamically computes lead-time alerts (`notificationLeadMinutes`, triggering an automatic `"Almost ready!"` persistent notification in `NotificationHistory` when a student moves within 15 minutes of service).
+   - **Priority-Aware & Historical Wait Estimation (`smartService.ts`):** Instead of using a naive `(position - 1) × duration` rule, `getSmartInsights(serviceId, priority)` counts `in_progress` entries plus only those `waiting` entries whose priority rank (`high = 3`, `medium = 2`, `low = 1`) is greater than or equal to the student's requested urgency (`aheadCount`), giving `priorityWait = aheadCount × duration`. When `aheadCount > 0` and historical finished records exist in `QueueEntry`, it blends live queue load with historical service wait data:
+     $$\text{SmartWait} = \text{round}(0.75 \times \text{PriorityWait} + 0.25 \times \text{HistoricalAvgWait})$$
+     *(If `aheadCount === 0`, e.g., a `high`-priority request jumping ahead of all `low`-priority entries, `SmartWait = 0`.)*
+   - **Congestion Scoring & Faster Alternative Recommender:** Classifies congestion automatically (`high` if closed, `SmartWait ≥ 30 min`, or `activeQueueLength ≥ 3`; `moderate` if `SmartWait ≥ 15 min` or `≥ 1` active; otherwise `low`). For busy or closed services, it scans all open campus services, computes each alternative's wait (`active_len × duration`), and recommends alternatives saving **≥ 5 minutes**.
+   - **Off-Peak Window Discovery & Lead-Time Notifications:** Aggregates historical `QueueEntry` timestamps across core campus hours (`9 AM – 5 PM`) to recommend the lowest-traffic `bestTimeWindow`, and computes service-adaptive `notificationLeadMinutes = min(15, max(5, duration))`. Inside `POST /api/queue/serve-next`, when advancing the line brings the next waiting student within `≤ 15` minutes, the backend automatically persists an `"Almost ready!"` alert to `NotificationHistory`.
+
+   **Concrete Example:** If `Financial Aid & Scholarships` (`20 min/user`) has 3 high-priority students waiting (`60 min` wait), `getSmartInsights` flags **`HIGH CONGESTION`**, recommends switching to `Registrar & Records` (`0 min` wait, **saves 60 min**), and surfaces the lowest-traffic historical hour (e.g., `10:00 AM – 11:00 AM`).
 
 2. **How It Improves User Experience (UX):**
-   - Students immediately see whether a line is congested before committing, can switch to a faster open department in one click inside `JoinQueue.tsx`, and get proactive alerts when their turn approaches instead of watching a static clock.
+   - Students see congestion and realistic priority-adjusted wait times *before* joining, can switch to a faster open service with a single click inside `JoinQueue.tsx`, and receive timely `"Almost ready!"` alerts when they are next in line.
 
-3. **How It Integrates with the Existing System:**
-   - **Database Layer:** Queries live and historical `QueueEntry` + `Service` rows in SQLite.
-   - **Backend API:** Exposes `GET /api/smart/overview` and `GET /api/smart/insights?serviceId=&priority=` (`server/src/routes/smartRoutes.ts`) plus smart notification triggers inside `POST /api/queue/serve-next`.
-   - **Frontend UI:** Displays live Smart Insights inside [`UserDashboard.tsx`](src/pages/user/UserDashboard.tsx) and the interactive **Smart Queue Advisor** panel inside [`JoinQueue.tsx`](src/pages/user/JoinQueue.tsx).
+3. **How It Integrates with Existing System Modules:**
+   - **SQLite Layer:** Queries live and historical `QueueEntry` and `Service` rows without duplicating state.
+   - **REST API (`smartRoutes.ts`):** Exposes `GET /api/smart/overview` (campus fastest/busiest summary) and `GET /api/smart/insights?serviceId=&priority=`.
+   - **React UI:** Powers the **Smart Queue Insights** card on [`UserDashboard.tsx`](src/pages/user/UserDashboard.tsx) and the interactive **Smart Queue Advisor** panel inside [`JoinQueue.tsx`](src/pages/user/JoinQueue.tsx).
 
 ---
 
 ## 3. Report Generation Example & Explanation (3 points)
 
 ### How Reports Are Generated
-- Administrators navigate to **Reports (`/admin/reports`)** in the Admin View (`src/pages/admin/Reports.tsx`).
-- Selecting optional filters (`Service`, `Status`, `Start Date`, `End Date`) queries `GET /api/reports/summary`.
-- Clicking **Export CSV** or **Export PDF** calls `GET /api/reports/export?format=csv|pdf`:
-  - **CSV Export (`formatReportAsCsv`):** Serializes KPIs, Service Activity stats, and User Participation records into an RFC-4180 compliant `.csv` download (`queuesmart-report.csv`).
-  - **PDF Export (`formatReportAsPdfBuffer`):** Uses **PDFKit** (`pdfkit`) to render a multi-section binary PDF (`queuesmart-report.pdf`) with header metadata, applied filters, KPI metrics, service breakdown, and user queue history.
+- Administrators navigate to **Reports (`/admin/reports`)** in [`Reports.tsx`](src/pages/admin/Reports.tsx), optionally selecting filters (`Service`, `Ticket Status`, `Start Date`, `End Date`).
+- The UI fetches live aggregated analytics from `GET /api/reports/summary`.
+- Clicking **Export CSV** or **Export PDF** calls `GET /api/reports/export?format=csv|pdf` ([`reportRoutes.ts`](server/src/routes/reportRoutes.ts)):
+  - **CSV Export (`formatReportAsCsv`):** Produces an RFC-4180 escaped `.csv` attachment (`queuesmart-report.csv`).
+  - **PDF Export (`formatReportAsPdfBuffer`):** Uses **PDFKit** (`pdfkit`) to stream a formatted multi-section PDF attachment (`queuesmart-report.pdf`).
 
 ### Who Can Access Reports
-- **Administrators Only (`role === 'admin'`):** Enforced by `requireAdmin` middleware (`server/src/middleware/adminAuth.ts`), which verifies `x-user-id` directly against `UserCredentials.role` in SQLite. Missing credentials return `401 Unauthorized`; student accounts return `403 Forbidden`.
+- **Administrators Only (`role === 'admin'`):** Enforced server-side by [`requireAdmin`](server/src/middleware/adminAuth.ts), which validates `x-user-id` directly against `UserCredentials.role` in SQLite. Missing/unknown credentials receive `401 Unauthorized`; student accounts (`role = 'user'`) receive `403 Forbidden`.
 
 ### What Data the Report Includes
-1. **Queue Usage Statistics (KPIs):** Total tickets, served count, waiting count, in-progress count, cancelled count, average wait time (min), completion rate (%), and priority mix (`high` / `medium` / `low`).
-2. **Service Details & Queue Activity:** Service name, open/closed status, expected duration, priority, ticket volume, served/active/cancelled counts, and per-service average wait.
-3. **User Queue Participation History:** Ticket ID, user name, email, student ID, service name, priority, final/current status, estimated wait, join timestamp, and visit notes.
+1. **Queue Usage Statistics (KPIs):** Total tickets (`9`), served (`6`), waiting (`1`), in-progress (`1`), cancelled (`1`), average estimated wait (`142 / 9 = 15.8 min`), completion rate (`Served / (Served + Cancelled) = 6 / (6 + 1) = 86%`), and priority mix (`High: 4 / Medium: 3 / Low: 2`).
+2. **Service Details & Queue Activity:** Open/closed status, duration, priority, ticket counts, and per-service average wait times.
+3. **User Queue Participation History:** Full participation log (`Ticket ID`, `User Name`, `Email`, `Student ID`, `Service`, `Priority`, `Status`, `Est. Wait`, `Join Time`, `Notes`).
 
-### Example Generated Report (`docs/sample-queuesmart-report.csv` & `docs/sample-queuesmart-report.pdf`)
+### Generated CSV Example ([`docs/sample-queuesmart-report.csv`](docs/sample-queuesmart-report.csv))
 
 ```csv
 QueueSmart Queue & Participation Report
@@ -81,11 +110,34 @@ TICK-095,Luis Estrada,Guest,1904412,Financial Aid & Scholarships,MEDIUM,COMPLETE
 TICK-094,Chuka Nwobu,Guest,1892341,Academic Advising,HIGH,COMPLETED,15,2026-11-28 16:15:00,Senior graduation audit check.
 ```
 
-*(A matching binary PDF example generated by PDFKit is saved in [`docs/sample-queuesmart-report.pdf`](docs/sample-queuesmart-report.pdf).)*
+### Generated PDF Preview ([`docs/sample-queuesmart-report.pdf`](docs/sample-queuesmart-report.pdf))
+
+```text
+QueueSmart — Administrative Queue Report
+Generated: 12/1/2026, 11:43:06 AM | COSC 4353 Group 34
+Applied Filters: Service: All  |  Status: All
+
+1. Queue Usage Statistics
+Total Entries: 9  |  Served: 6  |  Waiting: 1  |  In Progress: 1  |  Cancelled: 1
+Average Estimated Wait: 15.8 min  |  Completion Rate: 86%  |  Priority Mix (H/M/L): 4/3/2
+
+2. Service Details & Queue Activity
+• Academic Advising [OPEN | HIGH | 15m avg] — Total: 4, Served: 2, Active: 2, Cancelled: 0, Avg Wait: 15 min
+• Financial Aid & Scholarships [OPEN | MEDIUM | 20m avg] — Total: 2, Served: 1, Active: 0, Cancelled: 1, Avg Wait: 30 min
+• Registrar & Records [OPEN | MEDIUM | 10m avg] — Total: 2, Served: 2, Active: 0, Cancelled: 0, Avg Wait: 5 min
+• Campus IT Help Desk [CLOSED | LOW | 12m avg] — Total: 1, Served: 1, Active: 0, Cancelled: 0, Avg Wait: 12 min
+
+3. User Queue Participation History
+[TICK-102] Jordan Lee (ID: 1849201) — Academic Advising | Priority: HIGH | Status: WAITING | Wait: 15m
+[TICK-101] Samuel Sabu (ID: 1984203, user@queuesmart.com) — Academic Advising | Priority: HIGH | Status: IN_PROGRESS | Wait: 0m
+... (all 9 participation entries rendered in the downloadable 3.0 KB PDFKit file)
+```
 
 ---
 
 ## 4. Code Coverage Report (2 points)
+
+**Scope Note:** The **`89.16%`** Vitest + V8 coverage report below covers **all backend & database source files (`/server/src`)**. The React/TypeScript frontend (`/src`) is verified separately via `npm run lint` (`0` errors), `tsc -b && vite build` (`0` errors), and end-to-end live integration testing.
 
 ```text
  ✓ tests/auth.test.ts (22)
@@ -98,15 +150,14 @@ TICK-094,Chuka Nwobu,Guest,1892341,Academic Advising,HIGH,COMPLETED,15,2026-11-2
 
  Test Files  7 passed (7)
       Tests  138 passed (138)
-   Duration  3.12s
 ```
 
 | Category | Statement Coverage | Branch Coverage | Function Coverage | Line Coverage | Target Benchmark |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **All Backend & DB Files** | **89.16%** | **78.85%** | **94.20%** | **89.16%** | **≥ 70%–80% (PASSED)** |
-| `src/db/` (SQLite & Repos) | **91.21%** | **83.89%** | **94.87%** | **91.21%** | DB Layer & Repositories |
-| `src/services/` (Auth, Reports, Smart) | **90.87%** | **80.22%** | **93.33%** | **90.87%** | Core Business & Smart Logic |
-| `src/middleware/adminAuth.ts` | **97.29%** | **83.33%** | **100.00%** | **97.29%** | Admin Role Guard |
+| **All Backend & DB Files (`server/src`)** | **89.16%** | **78.85%** | **94.20%** | **89.16%** | **≥ 70%–80% (PASSED)** |
+| `src/db/` (SQLite & Repositories) | **91.21%** | **83.89%** | **94.87%** | **91.21%** | DB Layer & Repos |
+| `src/services/` (Auth, Reports, Smart) | **90.87%** | **80.22%** | **93.33%** | **90.87%** | Business & Smart Logic |
+| `src/middleware/adminAuth.ts` | **97.29%** | **83.33%** | **100.00%** | **97.29%** | Admin RBAC Guard |
 | `src/routes/` (All REST Routers) | **83.88%** | **73.41%** | **75.00%** | **83.88%** | API Endpoints |
 | `src/controllers/authController.ts` | **81.01%** | **64.28%** | **100.00%** | **81.01%** | Auth HTTP Handlers |
 
@@ -116,23 +167,30 @@ TICK-094,Chuka Nwobu,Guest,1892341,Academic Advising,HIGH,COMPLETED,15,2026-11-2
 
 | Group Member Name | What is your contribution? | Discussion Notes |
 | :--- | :--- | :--- |
-| **Samuel Sabu** | Implemented persistent SQLite authentication (`UserCredentials`, `UserProfile`, `bcryptjs` encryption), server-side Admin RBAC guard (`requireAdmin`), the **Smart Wait-Time Predictor & Alternative Service Recommender** (`smartService.ts`, `/api/smart`, Smart Queue Advisor UI), and end-to-end user session integration across React views. Authored unit tests (`auth.test.ts`, `smart.test.ts`). | Coordinated API contracts, Admin access enforcement across reporting endpoints, and full-stack test integration achieving 89.39% backend coverage. |
-| **Jordan** | Engineered the SQLite persistence layer for `Queue` and `QueueEntry` (`queueRepository.ts`), priority-aware + FIFO SQL ranking, atomic transactions (`joinQueue`, `leaveQueue`, `serveNext`, `reorderTicket`), and end-to-end queue route integration (`queueRoutes.ts`). Authored 80 unit & integration tests across `queueRepository.test.ts` and `queueRoutes.test.ts`. | Coordinated sequential ticket ID generation (`TICK-xxx`), in-progress counter state transitions, and priority wait-time recalculations. |
-| **Chuka** | Designed and implemented SQLite CRUD persistence for `Service` (`serviceRepository.ts`, `serviceRoutes.ts`), database constraints (100-char name limit, positive duration), the **Admin Reporting Module** (`reportService.ts`, `reportRoutes.ts`, `Reports.tsx`) with **CSV & PDFKit exports**, and frontend service management integration. Authored `reports.test.ts` & service tests. | Coordinated open/closed queue status synchronization between `Service` and `Queue` tables and structured multi-filter analytics queries. |
-| **Luis** | Built the central SQLite schema/seeding infrastructure (`database.ts`), persisted notification tracking (`notificationRepository.ts`, `notifRoutes.ts`) and queue history endpoints (`historyRoutes.ts`), smart lead-time `"Almost ready!"` notification triggers, and full coverage verification (`history_notif.test.ts`). | Coordinated test isolation via in-memory SQLite reset hooks and ensured historical analytics seed data supported reports & smart insights out of the box. |
+| **Samuel Sabu** | Implemented persistent SQLite authentication (`UserCredentials`, `UserProfile`, `bcryptjs` hashing), server-side Admin RBAC guard (`requireAdmin`), the **Smart Wait-Time Predictor & Alternative Service Recommender** (`smartService.ts`, `/api/smart`, Smart Queue Advisor UI), end-to-end `QueueContext.tsx` hydration & `dev:all` launcher, and Final Project integration & report compilation (`auth.test.ts`, `smart.test.ts`, `reports.test.ts`). | Led end-to-end integration of all A1–A4 modules onto `main`, coordinated Admin RBAC enforcement across reporting endpoints, and verified `89.16%` backend test coverage. |
+| **Jordan** | Engineered the SQLite persistence layer for `Queue` and `QueueEntry` (`queueRepository.ts`, developed on `jordan-queue-db` and integrated into `main`), priority + FIFO SQL ranking, atomic queue transactions (`joinQueue`, `leaveQueue`, `serveNext`, `reorderTicket`), and `queueRepository.test.ts` + `queueRoutes.test.ts` (`80` tests). | Coordinated sequential ticket IDs (`TICK-xxx`), in-progress counter state transitions, priority-based wait recalculations, and live queue demo flow. |
+| **Chuka Nwobu** | Built Admin Overview & Service Management UI (`AdminDashboard.tsx`, `ServiceManagement.tsx`), SQLite CRUD persistence (`serviceRepository.ts`, `serviceRoutes.ts` with 100-char name constraint and open/closed queue sync), and co-designed the Administrator Reporting workflows (CSV/PDF metrics & filtering). | Coordinated open/closed queue status synchronization between `Service` and `Queue` tables and Admin dashboard/reporting demo walkthrough. |
+| **Luis** | Built Admin Queue Management UI (`QueueManagement.tsx`), in-app `Notification` component, central SQLite schema & test-isolation updates (`database.ts`), and history/notification endpoints (`/api/history`, `/api/notifications`, `"Almost ready!"` alerts). | Coordinated transactional test resets, realistic multi-service seed records, and user history/notification verification during live demo. |
 
 ---
 
-## 6. Live Demo Run-of-Show Checklist (3 points)
+## 6. Project Demo Plan & Run-of-Show (3 points)
 
-1. **User Login & Queue Interaction (Samuel & Jordan):**
-   - Sign in as `user@queuesmart.com` / `password123` -> view `UserDashboard` with persisted active reservation & Smart Campus Insights.
-   - Open **Join Queue** -> switch priorities & services to show the **Smart Queue Advisor** updating congestion and recommending faster open alternatives -> join a queue -> view live position in **Queue Tracker**.
-2. **Database Persistence Across Refresh (Samuel):**
-   - Refresh the browser (`Cmd+R`) -> show that the active ticket, position, notifications, and history remain intact because all data loads from SQLite.
-3. **Admin Service & Queue Management (Chuka & Jordan):**
-   - Sign in as `admin@queuesmart.com` / `admin1234` -> toggle a service Open/Closed on `AdminDashboard`, add/edit a service on `ServiceManagement`, and click **Serve Next Student** / **Reorder** on `QueueManagement`.
-4. **Smart Notification Trigger & Visit History (Luis):**
-   - Observe the persisted `"Now serving..."` and `"Almost ready!"` notifications and confirm completed/cancelled tickets appear in **Visit History**.
-5. **Admin Reporting & CSV/PDF Export (Chuka):**
-   - Open **Reports (`/admin/reports`)** -> apply Service/Status filters -> click **Export CSV** and **Export PDF** and open the downloaded report.
+### Demo Startup & Credentials
+- **Command:** `npm run dev:all` in project root (starts Express + SQLite on `:5001` and Vite on `:5173`).
+- **Student Demo Account:** `user@queuesmart.com` / `password123`
+- **Admin Demo Account:** `admin@queuesmart.com` / `admin1234`
+
+### Live Demo Steps (All 4 Members Participating)
+1. **User Login & Smart Queue Interaction (Samuel Sabu):**
+   - Sign in as `user@queuesmart.com` -> show active reservation & **Smart Queue Insights** on `UserDashboard`.
+   - Open **Join Queue** -> demonstrate **Smart Queue Advisor** updating congestion & wait time when changing urgency (`Low` vs `High`) and switching to a faster alternative open service -> confirm & join queue.
+2. **Database Persistence Check (Samuel Sabu & Jordan):**
+   - Hard-refresh (`Cmd+R`) on **Queue Tracker (`/queue-status`)** -> prove ticket, position, and queue counts persist in SQLite.
+3. **Queue Management & Priority Reordering (Jordan):**
+   - Log out and sign in as `admin@queuesmart.com` -> open **Queue Management (`/admin/queue`)**, reorder waiting tickets (`▲ / ▼`), and click **Serve Next Student**.
+4. **Admin Service Management, Notifications & History (Chuka Nwobu & Luis):**
+   - Toggle service Open/Closed on **Admin Overview** & create/edit a service on **Services (`/admin/services`)**.
+   - Show persisted `"Now serving..."` / `"Almost ready!"` notifications and **History (`/history`)** updates.
+5. **Admin Reporting & CSV/PDF Export (Chuka Nwobu & Samuel Sabu):**
+   - Open **Reports (`/admin/reports`)** (noting that student accounts receive `403 Forbidden` via `requireAdmin`), apply Service/Status filters, and download live **CSV** (`queuesmart-report.csv`) and **PDF** (`queuesmart-report.pdf`) files.
