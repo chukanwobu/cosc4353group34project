@@ -6,14 +6,18 @@ import './AdminDashboard.css'
 export const AdminDashboard: React.FC = () => {
   const { services, tickets, toggleServiceStatus } = useQueue()
 
-  const openServices = services.filter((s) => s.isOpen).length
+  const openServicesList = services.filter((s) => s.isOpen)
+  const openServices = openServicesList.length
   const totalWaiting = tickets.filter((t) => t.status === 'waiting' || t.status === 'in_progress').length
-  const activeWaits = tickets
-    .filter((t) => t.status === 'waiting' || t.status === 'in_progress')
-    .map((t) => t.estimatedWait)
+  const openServiceWaits = openServicesList.map((service) => {
+    const queueLen = tickets.filter(
+      (t) => t.serviceId === service.id && (t.status === 'waiting' || t.status === 'in_progress')
+    ).length
+    return queueLen * service.duration
+  })
   const avgWaitAcrossServices =
-    activeWaits.length > 0
-      ? Math.round(activeWaits.reduce((sum, w) => sum + w, 0) / activeWaits.length)
+    openServiceWaits.length > 0
+      ? Math.round(openServiceWaits.reduce((sum, w) => sum + w, 0) / openServiceWaits.length)
       : 0
 
   return (

@@ -99,34 +99,38 @@ export const Navbar: React.FC = () => {
         </nav>
 
         <div className="navbar__actions">
-          {/* Quick Simulation Trigger for TA Presentation */}
-          <button
-            className="navbar__sim-btn"
-            onClick={() => void advanceQueueState()}
-            title="Simulate Queue Advancement / Serve Next User"
-          >
-            ⏩ Demo Advance Queue
-          </button>
-
-          {/* User vs Admin View Switcher (visible to Admins so they can preview both roles) */}
+          {/* Quick Simulation Trigger & View Switcher restricted to Admin accounts */}
           {isAdminAccount && (
-            <div className="navbar__role-switcher">
+            <>
               <button
-                className={`role-btn ${currentRole === 'user' ? 'role-btn--active' : ''}`}
-                onClick={() => handleRoleToggle('user')}
+                type="button"
+                className="navbar__sim-btn"
+                onClick={() => void advanceQueueState()}
+                title="Simulate Queue Advancement / Serve Next User"
               >
-                User View
+                ⏩ Demo Advance Queue
               </button>
-              <button
-                className={`role-btn ${currentRole === 'admin' ? 'role-btn--active' : ''}`}
-                onClick={() => handleRoleToggle('admin')}
-              >
-                Admin View
-              </button>
-            </div>
+
+              <div className="navbar__role-switcher">
+                <button
+                  type="button"
+                  className={`role-btn ${currentRole === 'user' ? 'role-btn--active' : ''}`}
+                  onClick={() => handleRoleToggle('user')}
+                >
+                  User View
+                </button>
+                <button
+                  type="button"
+                  className={`role-btn ${currentRole === 'admin' ? 'role-btn--active' : ''}`}
+                  onClick={() => handleRoleToggle('admin')}
+                >
+                  Admin View
+                </button>
+              </div>
+            </>
           )}
 
-          <button className="navbar__logout" onClick={handleLogout}>
+          <button type="button" className="navbar__logout" onClick={handleLogout}>
             Log Out
           </button>
         </div>

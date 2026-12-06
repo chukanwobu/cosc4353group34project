@@ -179,7 +179,7 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         scheduledDbNotifIdsRef.current.add(notif.id)
         const timerId = window.setTimeout(() => {
           setHiddenDbNotifIds((prev) => (prev.includes(notif.id) ? prev : [...prev, notif.id]))
-        }, 9000)
+        }, 4500)
         timers.push(timerId)
       }
     }
@@ -198,19 +198,19 @@ export const QueueProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       type,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
-    setLocalToasts((prev) => [newNotif, ...prev.slice(0, 2)])
-    // Auto-dismiss transient local toasts after 6 seconds so they never accumulate
+    setLocalToasts((prev) => [newNotif, ...prev.slice(0, 1)])
+    // Auto-dismiss transient local toasts after 3.8 seconds so they stay crisp and unobstructed
     setTimeout(() => {
       setLocalToasts((prev) => prev.filter((t) => t.id !== id))
-    }, 6000)
+    }, 3800)
   }, [])
 
   const notifications = useMemo(() => {
-    // Combine latest transient UI toasts with recent unhidden persisted DB notifications (max 3)
-    const visibleDb = dbNotifications.filter((n) => !hiddenDbNotifIds.includes(n.id)).slice(0, 3)
+    // Combine latest transient UI toasts with recent unhidden persisted DB notifications (max 2)
+    const visibleDb = dbNotifications.filter((n) => !hiddenDbNotifIds.includes(n.id)).slice(0, 2)
     const toastMsgs = new Set(localToasts.map((t) => t.message))
     const dedupedDb = visibleDb.filter((n) => !toastMsgs.has(n.message))
-    return [...localToasts, ...dedupedDb].slice(0, 3)
+    return [...localToasts, ...dedupedDb].slice(0, 2)
   }, [localToasts, dbNotifications, hiddenDbNotifIds])
 
   const currentUserId = currentUser?.id
